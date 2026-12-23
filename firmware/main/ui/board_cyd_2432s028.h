@@ -23,3 +23,6 @@
 /* Cảm ứng điện trở vuốt kém: thêm 2 nút cạnh (trái → MENU, phải → dẫn đường),
    xem ui_side_buttons.h. */
 #define BOARD_SIDE_BUTTONS 1
+
+/* Cạnh lớn nhất của ô mũi tên rẽ (px); tốn cạnh² × 2 byte, board này không có PSRAM. */
+#define BOARD_MANEUVER_MAX 64

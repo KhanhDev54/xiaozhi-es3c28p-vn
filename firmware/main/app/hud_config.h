@@ -23,10 +23,12 @@
 typedef struct {
     int brightness;   /* 10..100, bước 5 */
     char theme[8];    /* "auto" | "day" | "night" */
-    char layout[8];   /* "speed" | "waze" */
+    char layout[8];   /* "speed" | "waze" | "moto" */
     bool alerts;
     int alert_dist;   /* 200..2000 m */
     int dim_idle;     /* 0..30 phút, 0 = không bao giờ tắt */
+    char sound[8];    /* "off" | "low" | "mid" | "high" — âm cảnh báo */
+    bool mirror;      /* lật gương để chiếu lên kính lái */
 } hud_config_t;
 
 typedef struct {
@@ -41,6 +43,8 @@ typedef enum {
     HUD_CONFIG_FIELD_ALERTS,
     HUD_CONFIG_FIELD_ALERT_DIST,
     HUD_CONFIG_FIELD_DIM_IDLE,
+    HUD_CONFIG_FIELD_SOUND,
+    HUD_CONFIG_FIELD_MIRROR,
     HUD_CONFIG_FIELD_COUNT,
 } hud_config_field_t;
 

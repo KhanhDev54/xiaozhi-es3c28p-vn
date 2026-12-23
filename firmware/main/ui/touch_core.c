@@ -56,7 +56,7 @@ static _Atomic bool cal_active;
 
 /* Mapping: screen_x = cal.a * u + cal.b ; screen_y = cal.c * v + cal.d.
    Trục (u, v) và hệ số mặc định do driver chọn (touch_hw_info). Hệ số luôn
-   theo hướng KHÔNG lật; xoay 180° (display_flipped) lật sau khi map. */
+   theo hướng KHÔNG lật; xoay 180° và lật gương áp sau khi map. */
 static touch_cal_t cal;
 static _Atomic bool recal_flag;
 
@@ -99,12 +99,11 @@ static bool cal_plausible(const touch_cal_t *c)
 
 static void map_point(int u, int v, int *x, int *y)
 {
-    *x = (int)lroundf(cal.a * (float)u + cal.b);
-    *y = (int)lroundf(cal.c * (float)v + cal.d);
-    if (display_flipped()) {
-        *x = DISPLAY_W - 1 - *x;
-        *y = DISPLAY_H - 1 - *y;
-    }
+    float fx = cal.a * (float)u + cal.b;
+    float fy = cal.c * (float)v + cal.d;
+    display_logical_to_physical(&fx, &fy);
+    *x = (int)lroundf(fx);
+    *y = (int)lroundf(fy);
     if (*x < 0) *x = 0;
     if (*x >= DISPLAY_W) *x = DISPLAY_W - 1;
     if (*y < 0) *y = 0;
@@ -340,9 +339,9 @@ static void run_calibration(void)
 
         /* Chấm vẽ theo toạ độ logic; hệ số giải theo toạ độ vật lý (chưa
            lật) để map_point lật đúng một lần. */
-        bool flip = display_flipped();
-        float px1 = flip ? DISPLAY_W - 1 - tx1 : tx1, py1 = flip ? DISPLAY_H - 1 - ty1 : ty1;
-        float px2 = flip ? DISPLAY_W - 1 - tx2 : tx2, py2 = flip ? DISPLAY_H - 1 - ty2 : ty2;
+        float px1 = tx1, py1 = ty1, px2 = tx2, py2 = ty2;
+        display_logical_to_physical(&px1, &py1);
+        display_logical_to_physical(&px2, &py2);
         touch_cal_t c = cal;
         if (u2 != u1) {
             c.a = (px2 - px1) / (float)(u2 - u1);

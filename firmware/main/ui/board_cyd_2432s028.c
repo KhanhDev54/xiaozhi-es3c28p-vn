@@ -54,6 +54,7 @@ static uint16_t *chunk;
 static bool is_st7789;
 static display_rotation_t rotation; /* hướng gốc của chip, chưa tính lật */
 static bool flipped;
+static bool mirrored;
 
 static void backlight_init(void)
 {
@@ -176,7 +177,7 @@ void display_init(void)
     ESP_ERROR_CHECK(esp_lcd_panel_invert_color(panel, false));
     ESP_ERROR_CHECK(esp_lcd_panel_swap_xy(panel, rotation.swap_xy));
     ESP_ERROR_CHECK(esp_lcd_panel_mirror(panel, rotation.mirror_x ^ flipped,
-                                         rotation.mirror_y ^ flipped));
+                                         rotation.mirror_y ^ flipped ^ mirrored));
     ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panel, true));
 
     chunk = heap_caps_malloc(DISPLAY_W * CHUNK_ROWS * sizeof(uint16_t),
@@ -244,7 +245,7 @@ display_rotation_t display_rotation(void)
 {
     display_rotation_t r = rotation;
     r.mirror_x ^= flipped;
-    r.mirror_y ^= flipped;
+    r.mirror_y ^= flipped ^ mirrored;
     return r;
 }
 
@@ -252,10 +253,23 @@ void display_set_flipped(bool on)
 {
     flipped = on;
     if (panel)
-        esp_lcd_panel_mirror(panel, rotation.mirror_x ^ flipped, rotation.mirror_y ^ flipped);
+        esp_lcd_panel_mirror(panel, rotation.mirror_x ^ flipped, rotation.mirror_y ^ flipped ^ mirrored);
+}
+
+void display_set_mirrored(bool on)
+{
+    mirrored = on;
+    display_set_flipped(flipped); /* áp lại hướng cho panel */
 }
 
 bool display_flipped(void) { return flipped; }
+bool display_mirrored(void) { return mirrored; }
+
+void display_logical_to_physical(float *x, float *y)
+{
+    if (flipped != mirrored) *x = DISPLAY_W - 1 - *x;
+    if (flipped) *y = DISPLAY_H - 1 - *y;
+}
 
 esp_lcd_panel_io_handle_t display_io(void) { return panel_io; }
 esp_lcd_panel_handle_t display_panel(void) { return panel; }

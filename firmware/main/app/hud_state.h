@@ -188,5 +188,13 @@ bool hud_turn_known(int turn);
 /* Cảnh báo có icon riêng không? false ⇒ dùng icon nguy hiểm chung. */
 bool hud_alert_known(int alert);
 
+/* Đang vượt tốc? Producer có gửi `over` thì theo ngưỡng của nó (app HUD Bridge
+   để người dùng tự đặt); không thì chỉ cần qua vạch là tính. */
+static inline bool hud_over_limit(const hud_state_t *state)
+{
+    return state->over
+        || (!state->over_present && state->limit > 0 && state->speed > state->limit);
+}
+
 /* Quãng đường còn lại tính bằng mét, đã ưu tiên `rm` hơn `rkm`. */
 int hud_remaining_metres(const hud_state_t *state);

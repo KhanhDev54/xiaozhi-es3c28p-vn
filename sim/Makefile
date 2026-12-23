@@ -44,6 +44,7 @@ SRC := $(ROOT)/sim/main.c \
        $(wildcard $(MAIN)/ui/assets/*.c) \
        $(MAIN)/app/hud_decode.c \
        $(MAIN)/app/hud_alerts.c \
+       $(MAIN)/app/turn_progress.c \
        $(MAIN)/hlp/hlp_core.c \
        $(CJSON)/cJSON.c \
        $(shell find $(LVGL)/src -name '*.c')

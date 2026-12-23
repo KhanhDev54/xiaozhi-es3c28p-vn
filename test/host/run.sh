@@ -43,6 +43,16 @@ cc -std=gnu17 -O1 -Wall -Wextra -Werror \
    "$CJSON/cJSON.c" -o "$OUT/alerts_test" || exit 1
 "$OUT/alerts_test" || exit 1
 
+# Âm cảnh báo + thanh tiến độ rẽ.
+cc -std=gnu17 -O1 -Wall -Wextra -Werror \
+   -I "$ROOT/firmware/main/app" -I "$ROOT/firmware/main/hlp" -I "$CJSON" \
+   "$ROOT/test/host/alert_sound_test.c" \
+   "$ROOT/firmware/main/app/alert_sound.c" \
+   "$ROOT/firmware/main/app/turn_progress.c" \
+   "$ROOT/firmware/main/app/hud_decode.c" \
+   "$CJSON/cJSON.c" -o "$OUT/alert_sound_test" || exit 1
+"$OUT/alert_sound_test" || exit 1
+
 # Ghép mảnh kênh tin 8a7e0012 (thống kê chuyến đi).
 cc -std=gnu17 -O1 -Wall -Wextra -Werror \
    -I "$ROOT/firmware/main/app" \

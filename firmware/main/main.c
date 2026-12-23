@@ -21,6 +21,7 @@
 #include "ntp_sync.h"
 #include "hud_clock.h"
 #include "screen_power.h"
+#include "speaker.h"
 #include "ui_navigator.h"
 #include "ui_system.h"
 #include "ui_wifi.h"
@@ -365,6 +366,19 @@ static void on_clock(int64_t unix_seconds, int tz_minutes)
 
 /* ---- Cấu hình: snapshot/result từ hud_config → UI áp ở tick ---- */
 
+static bool cfg_alerts = true;
+static int cfg_alert_dist = 800;
+
+/* Vẽ snapshot và phát âm cảnh báo tương ứng. */
+static void show_state(const hud_state_t *state, int64_t now_us)
+{
+    static alert_sound_t sound_ctx;
+    ui_update(state);
+    hud_alert_entry_t alerts[HUD_VISIBLE_ALERTS];
+    int count = hud_select_alerts(state, cfg_alerts, cfg_alert_dist, alerts);
+    speaker_play(alert_sound_update(&sound_ctx, state, alerts, count, now_us / 1000));
+}
+
 static void on_settings_patch(const hud_config_patch_t *patch, void *user)
 {
     (void)user;
@@ -400,6 +414,14 @@ static bool on_activity(void *user)
     return screen_power_consume_wake_contact();
 }
 
+static speaker_volume_t sound_volume(const char *value)
+{
+    return !strcmp(value, "off")   ? SPEAKER_OFF
+           : !strcmp(value, "low")  ? SPEAKER_LOW
+           : !strcmp(value, "high") ? SPEAKER_HIGH
+                                    : SPEAKER_MID;
+}
+
 static void apply_config_snapshot(const hud_config_snapshot_t *snap)
 {
     screen_power_apply_config(snap->value.brightness, snap->value.dim_idle);
@@ -408,7 +430,20 @@ static void apply_config_snapshot(const hud_config_snapshot_t *snap)
                  : !strcmp(snap->value.theme, "night") ? UI_THEME_NIGHT
                                                        : UI_THEME_AUTO);
     ui_set_layout(!strcmp(snap->value.layout, "speed") ? UI_LAYOUT_SPEED
-                                                       : UI_LAYOUT_WAZE);
+                  : !strcmp(snap->value.layout, "moto") ? UI_LAYOUT_MOTO
+                                                        : UI_LAYOUT_WAZE);
+    if (snap->value.mirror != display_mirrored()) {
+        display_set_mirrored(snap->value.mirror);
+        lv_obj_invalidate(lv_screen_active());
+    }
+    /* Vừa đổi âm lượng trong lúc chạy thì phát mẫu cho người dùng nghe thử. */
+    static int last_volume = -1;
+    speaker_volume_t volume = sound_volume(snap->value.sound);
+    speaker_set_volume(volume);
+    if (last_volume >= 0 && last_volume != (int)volume) speaker_play(SOUND_CAMERA);
+    last_volume = volume;
+    cfg_alerts = snap->value.alerts;
+    cfg_alert_dist = snap->value.alert_dist;
     ui_set_alerts(snap->value.alerts, snap->value.alert_dist);
 
     ESP_LOGI(TAG, "cấu hình: sáng %d%%, theme %s, bố cục %s, cảnh báo %d/%dm, tắt sau %d phút",
@@ -526,7 +561,7 @@ static void tick_cb(lv_timer_t *timer)
         last_state_us = update.received_us;
         /* Xe đang chạy mà không có tuyến (xe máy, xe đạp đi tự do) thì cũng không tối màn. */
         if (update.state.nav || update.state.speed > 0) last_nav_us = last_state_us;
-        ui_update(&update.state);
+        show_state(&update.state, now);
     }
 
     /* Ảnh nền mới vừa lưu xong (từ app) → dùng luôn. */
@@ -596,7 +631,7 @@ static void tick_cb(lv_timer_t *timer)
                 }
             }
             s.over = s.limit > 0 && s.speed > s.limit;
-            ui_update(&s);
+            show_state(&s, now);
             link = UI_LINK_GPS;
             last_nav_us = now; /* đang lái — không tự tối màn */
         }
@@ -838,6 +873,7 @@ void app_main(void)
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
 #endif
     hlp_ble_start(on_state, NULL);
+    speaker_init();
     ESP_LOGI(TAG, "HUD sẵn sàng — RAM trong trống %u B, khối lớn nhất %u B",
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));

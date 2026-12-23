@@ -24,3 +24,6 @@
 
 /* Nút KEY của board; GPIO0 để dành cho chế độ nạp. */
 #define BOARD_BTN_GPIO 14
+
+/* Cạnh lớn nhất của ô mũi tên rẽ (px); tốn cạnh² × 2 byte PSRAM. */
+#define BOARD_MANEUVER_MAX 132

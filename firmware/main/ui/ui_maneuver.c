@@ -6,6 +6,8 @@
 #include <stdio.h>
 
 LV_FONT_DECLARE(font_vn_16)
+LV_FONT_DECLARE(font_vn_20)
+LV_FONT_DECLARE(font_vn_26)
 
 /* Hình học trong ô 64×64. Tâm vòng hơi lệch lên để nhánh vào phía dưới đủ dài
  * mà mắt vẫn nhận ra đó là "đường mình đang đi tới". */
@@ -23,11 +25,26 @@ LV_FONT_DECLARE(font_vn_16)
 #define FORK_Y 40
 #define FORK_LEN 19
 
-/* Một canvas RGB565 duy nhất (8 KB): chỉ ô ngã rẽ chính dùng tới. Buffer nằm
+/* Nét của các ngã rẽ thường: đậm hơn vòng xuyến vì hình thoáng hơn. */
+#define BOLD 9
+#define BOLD_HEAD_LEN 17
+#define BOLD_HEAD_HALF 14
+
+/* Một canvas RGB565 duy nhất: chỉ ô ngã rẽ chính dùng tới. Buffer nằm
  * ở PSRAM, KHÔNG được khai báo static: RAM trong chỉ còn khối liền ~31 KB mà
  * BLE controller cần đúng 30 KB lúc khởi động — bản static 8 KB làm BLE_INIT
  * "Malloc failed" rồi reboot vòng (HUD nhấp nháy). */
 static lv_draw_buf_t maneuver_buf;
+static void *pixels;
+static int size_px = UI_MANEUVER_UNIT;
+
+/* Ô thiết kế 64 → px thật. */
+static float px(float unit) { return unit * (float)size_px / UI_MANEUVER_UNIT; }
+static int32_t px_round(float unit) { return (int32_t)lroundf(px(unit)); }
+static lv_point_precise_t to_px(lv_point_precise_t p)
+{
+    return (lv_point_precise_t){px_round(p.x), px_round(p.y)};
+}
 
 int ui_maneuver_roundabout_exit_angle(int turn, int exit)
 {
@@ -67,14 +84,15 @@ static lv_point_precise_t polar(int angle_deg, float r)
     return polar_from(CX, CY, angle_deg, r);
 }
 
-static void arc(lv_layer_t *layer, int from, int to, lv_color_t color)
+static void arc_at(lv_layer_t *layer, int cx, int cy, int radius, int width, int from, int to,
+                   lv_color_t color)
 {
     lv_draw_arc_dsc_t dsc;
     lv_draw_arc_dsc_init(&dsc);
-    dsc.center.x = CX;
-    dsc.center.y = CY;
-    dsc.radius = RING_R;
-    dsc.width = STROKE;
+    dsc.center.x = px_round(cx);
+    dsc.center.y = px_round(cy);
+    dsc.radius = px_round(radius);
+    dsc.width = px_round(width);
     /* lv_draw_arc chạy theo chiều kim đồng hồ từ start tới end. */
     dsc.start_angle = from;
     dsc.end_angle = to;
@@ -82,32 +100,51 @@ static void arc(lv_layer_t *layer, int from, int to, lv_color_t color)
     lv_draw_arc(layer, &dsc);
 }
 
-static void line(lv_layer_t *layer, lv_point_precise_t a, lv_point_precise_t b, lv_color_t color)
+static void arc(lv_layer_t *layer, int from, int to, lv_color_t color)
+{
+    arc_at(layer, CX, CY, RING_R, STROKE, from, to, color);
+}
+
+static void line_w(lv_layer_t *layer, lv_point_precise_t a, lv_point_precise_t b, int width,
+                   lv_color_t color)
 {
     lv_draw_line_dsc_t dsc;
     lv_draw_line_dsc_init(&dsc);
-    dsc.p1 = a;
-    dsc.p2 = b;
-    dsc.width = STROKE;
+    dsc.p1 = to_px(a);
+    dsc.p2 = to_px(b);
+    dsc.width = px_round(width);
     dsc.color = color;
     dsc.round_start = 1;
     dsc.round_end = 1;
     lv_draw_line(layer, &dsc);
 }
 
-/* Đầu mũi tên có đỉnh ở `tip`, hướng theo `angle_deg` (quy ước LVGL). */
+static void line(lv_layer_t *layer, lv_point_precise_t a, lv_point_precise_t b, lv_color_t color)
+{
+    line_w(layer, a, b, STROKE, color);
+}
+
+/* Đầu mũi tên có đỉnh ở `tip`, hướng theo `angle_deg` (quy ước LVGL). Tính
+   thẳng ra px để không bị răng cưa do làm tròn ở ô 64. */
+static void head(lv_layer_t *layer, lv_point_precise_t tip, int angle_deg, float length,
+                 float half, lv_color_t color)
+{
+    float a = (float)angle_deg * (float)M_PI / 180.0f;
+    float tx = px(tip.x), ty = px(tip.y);
+    float bx = tx - cosf(a) * px(length), by = ty - sinf(a) * px(length);
+    float hx = -sinf(a) * px(half), hy = cosf(a) * px(half);
+    lv_draw_triangle_dsc_t dsc;
+    lv_draw_triangle_dsc_init(&dsc);
+    dsc.p[0] = (lv_point_precise_t){lroundf(tx), lroundf(ty)};
+    dsc.p[1] = (lv_point_precise_t){lroundf(bx + hx), lroundf(by + hy)};
+    dsc.p[2] = (lv_point_precise_t){lroundf(bx - hx), lroundf(by - hy)};
+    dsc.color = color;
+    lv_draw_triangle(layer, &dsc);
+}
+
 static void arrow_head(lv_layer_t *layer, lv_point_precise_t tip, int angle_deg, lv_color_t color)
 {
-    lv_point_precise_t base = polar_from(tip.x, tip.y, angle_deg + 180, HEAD_LEN);
-    float a = (float)angle_deg * (float)M_PI / 180.0f;
-    float px = -sinf(a) * HEAD_HALF, py = cosf(a) * HEAD_HALF;
-    lv_draw_triangle_dsc_t head;
-    lv_draw_triangle_dsc_init(&head);
-    head.p[0] = tip;
-    head.p[1] = (lv_point_precise_t){base.x + (lv_value_precise_t)px, base.y + (lv_value_precise_t)py};
-    head.p[2] = (lv_point_precise_t){base.x - (lv_value_precise_t)px, base.y - (lv_value_precise_t)py};
-    head.color = color;
-    lv_draw_triangle(layer, &head);
+    head(layer, tip, angle_deg, HEAD_LEN, HEAD_HALF, color);
 }
 
 static void draw_roundabout(lv_layer_t *layer, int exit_angle, int exit, lv_color_t fg,
@@ -120,7 +157,7 @@ static void draw_roundabout(lv_layer_t *layer, int exit_angle, int exit, lv_colo
     arc(layer, exit_angle, ENTRY_ANGLE, fg);
 
     /* Nhánh vào. */
-    line(layer, (lv_point_precise_t){CX, UI_MANEUVER_SIZE - 3},
+    line(layer, (lv_point_precise_t){CX, UI_MANEUVER_UNIT - 3},
          (lv_point_precise_t){CX, CY + RING_MID}, fg);
 
     /* Nhánh ra + đầu mũi tên. */
@@ -134,11 +171,13 @@ static void draw_roundabout(lv_layer_t *layer, int exit_angle, int exit, lv_colo
         lv_draw_label_dsc_init(&label);
         label.text = text;
         label.text_local = 1;
-        label.font = &font_vn_16;
+        const lv_font_t *font = size_px >= 110 ? &font_vn_26 : size_px >= 80 ? &font_vn_20
+                                                                             : &font_vn_16;
+        label.font = font;
         label.color = fg;
         label.align = LV_TEXT_ALIGN_CENTER;
-        int h = font_vn_16.line_height;
-        lv_area_t area = {CX - 10, CY - h / 2, CX + 10, CY - h / 2 + h};
+        int h = font->line_height, cx = px_round(CX), cy = px_round(CY), half = px_round(10);
+        lv_area_t area = {cx - half, cy - h / 2, cx + half, cy - h / 2 + h};
         lv_draw_label(layer, &label, &area);
     }
 }
@@ -151,7 +190,7 @@ static void draw_fork(lv_layer_t *layer, int side, lv_color_t fg, lv_color_t dim
 {
     lv_point_precise_t split = {CX, FORK_Y};
     line(layer, split, (lv_point_precise_t){CX, 4}, dim);
-    line(layer, (lv_point_precise_t){CX, UI_MANEUVER_SIZE - 3}, split, fg);
+    line(layer, (lv_point_precise_t){CX, UI_MANEUVER_UNIT - 3}, split, fg);
     int angle = side > 0 ? 315 : 225;
     line(layer, split, polar_from(split.x, split.y, angle, FORK_LEN), fg);
     arrow_head(layer, polar_from(split.x, split.y, angle, FORK_LEN + HEAD_LEN - 1), angle, fg);
@@ -168,22 +207,117 @@ static int fork_side(int turn)
     }
 }
 
+typedef struct { int x, y; } unit_t;
+
+/* Lật trái-phải: hình bên dưới đều dựng cho phía TRÁI (side = -1). */
+static lv_point_precise_t at(int side, int x, int y)
+{
+    return (lv_point_precise_t){side < 0 ? x : UI_MANEUVER_UNIT - x, y};
+}
+static int turn_angle(int side, int angle) { return side < 0 ? angle : (540 - angle) % 360; }
+
+static void corner(lv_layer_t *layer, int side, unit_t center, int radius, int from, int to,
+                   lv_color_t fg)
+{
+    int x = side < 0 ? center.x : UI_MANEUVER_UNIT - center.x;
+    int a = side < 0 ? from : turn_angle(side, to), b = side < 0 ? to : turn_angle(side, from);
+    /* Bán kính tính tới giữa nét; lv_draw_arc cần bán kính ngoài. */
+    arc_at(layer, x, center.y, radius + BOLD / 2, BOLD, a, b, fg);
+}
+
+/* Trả false nếu mã không thuộc nhóm này. */
+static bool draw_turn(lv_layer_t *layer, int turn, lv_color_t fg, lv_color_t bg)
+{
+#define LINE(ax, ay, bx, by) line_w(layer, at(side, ax, ay), at(side, bx, by), BOLD, fg)
+#define HEAD(x, y, angle) \
+    head(layer, at(side, x, y), turn_angle(side, angle), BOLD_HEAD_LEN, BOLD_HEAD_HALF, fg)
+    int side = -1;
+    switch (turn) {
+    case HUD_TURN_CONTINUE:
+        LINE(32, 59, 32, 20);
+        HEAD(32, 3, 270);
+        return true;
+    case HUD_TURN_RIGHT: side = 1; /* fall through */
+    case HUD_TURN_LEFT:
+        LINE(45, 59, 45, 34);
+        corner(layer, side, (unit_t){33, 34}, 12, 270, 360, fg);
+        LINE(33, 22, 22, 22);
+        HEAD(5, 22, 180);
+        return true;
+    case HUD_TURN_SLIGHT_RIGHT: side = 1; /* fall through */
+    case HUD_TURN_SLIGHT_LEFT:
+        LINE(40, 59, 40, 38);
+        LINE(40, 38, 24, 22);
+        HEAD(12, 10, 225);
+        return true;
+    case HUD_TURN_SHARP_RIGHT: side = 1; /* fall through */
+    case HUD_TURN_SHARP_LEFT:
+        LINE(46, 59, 46, 12);
+        LINE(46, 12, 23, 35);
+        HEAD(11, 47, 135);
+        return true;
+    case HUD_TURN_U_TURN_RIGHT: side = 1; /* fall through */
+    case HUD_TURN_U_TURN:
+        LINE(48, 59, 48, 22);
+        corner(layer, side, (unit_t){33, 22}, 15, 180, 360, fg);
+        LINE(18, 22, 18, 34);
+        HEAD(18, 51, 90);
+        return true;
+    case HUD_TURN_ARRIVE:
+        head(layer, at(side, 32, 60), 90, 32, 17, fg);
+        arc_at(layer, 32, 23, 19, 19, 0, 360, fg);
+        arc_at(layer, 32, 23, 7, 7, 0, 360, bg);
+        return true;
+    default:
+        return false;
+    }
+#undef LINE
+#undef HEAD
+}
+
+static bool drawable(int turn)
+{
+    switch (turn) {
+    case HUD_TURN_CONTINUE:
+    case HUD_TURN_LEFT:
+    case HUD_TURN_RIGHT:
+    case HUD_TURN_SLIGHT_LEFT:
+    case HUD_TURN_SLIGHT_RIGHT:
+    case HUD_TURN_SHARP_LEFT:
+    case HUD_TURN_SHARP_RIGHT:
+    case HUD_TURN_U_TURN:
+    case HUD_TURN_U_TURN_RIGHT:
+    case HUD_TURN_ARRIVE:
+        return true;
+    default:
+        return fork_side(turn) != 0 || ui_maneuver_roundabout_exit_angle(turn, 0) >= 0;
+    }
+}
+
 lv_obj_t *ui_maneuver_create(lv_obj_t *parent)
 {
     lv_obj_t *canvas = lv_canvas_create(parent);
     lv_obj_add_flag(canvas, LV_OBJ_FLAG_HIDDEN);
-    uint32_t stride = lv_draw_buf_width_to_stride(UI_MANEUVER_SIZE, LV_COLOR_FORMAT_RGB565);
-    uint32_t size = stride * UI_MANEUVER_SIZE;
-    /* 8 KB: ưu tiên PSRAM, board không PSRAM (CYD) lấy SRAM trong. Thiếu cả
-       hai thì chỉ mất hình vector: ui_maneuver_draw trả false và bên gọi
-       quay về glyph font như trước. */
-    void *pixels = heap_caps_malloc_prefer(size, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT,
-                                           MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    if (!pixels) return canvas;
-    lv_draw_buf_init(&maneuver_buf, UI_MANEUVER_SIZE, UI_MANEUVER_SIZE,
-                     LV_COLOR_FORMAT_RGB565, stride, pixels, size);
-    lv_canvas_set_draw_buf(canvas, &maneuver_buf);
+    /* Cấp một lần cho cỡ lớn nhất. Ưu tiên PSRAM, board không PSRAM (CYD) lấy
+       SRAM trong. Thiếu cả hai thì chỉ mất hình vector: ui_maneuver_draw trả
+       false và bên gọi quay về glyph font. */
+    uint32_t bytes = lv_draw_buf_width_to_stride(BOARD_MANEUVER_MAX, LV_COLOR_FORMAT_RGB565)
+                     * BOARD_MANEUVER_MAX;
+    pixels = heap_caps_malloc_prefer(bytes, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT,
+                                     MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    ui_maneuver_set_size(canvas, UI_MANEUVER_UNIT);
     return canvas;
+}
+
+void ui_maneuver_set_size(lv_obj_t *canvas, int size)
+{
+    size_px = size > BOARD_MANEUVER_MAX ? BOARD_MANEUVER_MAX : size;
+    if (!pixels) return;
+    uint32_t stride = lv_draw_buf_width_to_stride(size_px, LV_COLOR_FORMAT_RGB565);
+    lv_draw_buf_init(&maneuver_buf, size_px, size_px, LV_COLOR_FORMAT_RGB565, stride, pixels,
+                     stride * size_px);
+    lv_canvas_set_draw_buf(canvas, &maneuver_buf);
+    lv_obj_add_flag(canvas, LV_OBJ_FLAG_HIDDEN);
 }
 
 bool ui_maneuver_draw(lv_obj_t *canvas, int turn, int exit, lv_color_t fg,
@@ -191,7 +325,7 @@ bool ui_maneuver_draw(lv_obj_t *canvas, int turn, int exit, lv_color_t fg,
 {
     int angle = ui_maneuver_roundabout_exit_angle(turn, exit);
     int side = fork_side(turn);
-    if ((angle < 0 && !side) || !maneuver_buf.data) {
+    if (!drawable(turn) || !maneuver_buf.data) {
         lv_obj_add_flag(canvas, LV_OBJ_FLAG_HIDDEN);
         return false;
     }
@@ -200,7 +334,8 @@ bool ui_maneuver_draw(lv_obj_t *canvas, int turn, int exit, lv_color_t fg,
     lv_layer_t layer;
     lv_canvas_init_layer(canvas, &layer);
     if (angle >= 0) draw_roundabout(&layer, angle, exit, fg, dim);
-    else draw_fork(&layer, side, fg, dim);
+    else if (side) draw_fork(&layer, side, fg, dim);
+    else draw_turn(&layer, turn, fg, bg);
     lv_canvas_finish_layer(canvas, &layer);
     lv_obj_remove_flag(canvas, LV_OBJ_FLAG_HIDDEN);
     return true;

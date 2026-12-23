@@ -15,6 +15,7 @@
 #include "ui_maneuver.h"
 #include "hud_alerts.h"
 #include "hud_alert_bitmaps.h"
+#include "turn_progress.h"
 #include "ui_router.h"
 #include "ui_clock.h"
 #include "ui_menu.h"
@@ -47,6 +48,7 @@ LV_FONT_DECLARE(font_icon_64)
 LV_FONT_DECLARE(font_circle_78)
 LV_FONT_DECLARE(font_circle_62)
 LV_FONT_DECLARE(font_dist_34)
+LV_FONT_DECLARE(font_dist_60)
 
 /* Cỡ chữ và hình học của bố cục Waze đổi theo bo mạch. Màn 2.8" rộng gấp 2,6
  * lần nên phóng to hết cỡ: chữ số tốc độ đạt 1,03 độ góc nhìn ở 60 cm, thay vì
@@ -71,10 +73,11 @@ LV_FONT_DECLARE(font_dist_34)
   #define F_SUB     font_vn_20
   #define F_SPEED_BADGE font_limit_40
   /* Cột rẽ x0–100. */
-  #define WZ_TURN_X 18
-  #define WZ_TURN_Y 4
+  #define WZ_TURN_D 84
+  #define WZ_TURN_X 8
+  #define WZ_TURN_Y 1
   #define WZ_DIST_X 0
-  #define WZ_DIST_Y 72
+  #define WZ_DIST_Y 86
   #define WZ_DIST_W 100
   /* Tốc độ x100–182, biển x182–236. */
   #define WZ_SPEED_X 100
@@ -92,6 +95,7 @@ LV_FONT_DECLARE(font_dist_34)
   /* Dãy làn ngay dưới khoảng cách/tốc độ, trên vạch chia. */
   #define WZ_LANES_X 0
   #define WZ_LANES_Y 106
+  #define WZ_LANES_LOW_Y 113     /* dãy chiếm cả cột trái: né khoảng cách */
   #define WZ_LANES_W 236
   #define WZ_LANES_MAX_NARROW 9  /* 236 / 26 */
   /* ≤5 làn nằm cạnh tên đường sắp tới (x100–236), nhường cột trái cho nó. */
@@ -101,7 +105,7 @@ LV_FONT_DECLARE(font_dist_34)
   /* Tên đường sắp rẽ vào, ngay dưới mũi tên + khoảng cách — đọc liền một cụm
      "rẽ trái · 180 m · vào Nguyễn Trãi" như banner của Waze. */
   #define WZ_NEXT_STREET_X 0
-  #define WZ_NEXT_STREET_Y 106
+  #define WZ_NEXT_STREET_Y 113
   #define WZ_NEXT_STREET_W 100
   /* Không dẫn đường: đồng hồ lớn + thứ/ngày ở cột trái tầng dưới. */
   #define WZ_BIG_CLOCK_X 6
@@ -109,7 +113,7 @@ LV_FONT_DECLARE(font_dist_34)
   #define WZ_BIG_DATE_Y 200
   /* Cột cảnh báo x240–320: 1 icon lớn + 2 icon nhỏ, mỗi cái kèm khoảng cách. */
   #define WZ_ALERT_COL_X 238
-  #define WZ_ALERT_COL_W 82
+  #define WZ_ALERT_COL_W 78     /* chừa 4 px mép phải */
   #define WZ_ALERT_X 246  /* 246+44 = 290: chừa chữ trạng thái "W B" ở x≥292 */
   #define WZ_ALERT_Y 4
   #define WZ_ALERT_DIST_Y 50
@@ -182,6 +186,39 @@ LV_FONT_DECLARE(font_dist_34)
   /* Đang dẫn đường: hàng cuối, x128 tới trước đồng hồ (x246). */
   #define WZ_NAV_LIVE_Y 209
 
+  /* Bố cục xe máy / xe đạp: liếc nhanh, tay lái rung nên chỉ giữ vài thứ thật
+     to. Trái: mũi tên + khoảng cách. Phải: tốc độ, biển giới hạn, một cảnh báo
+     (không có cảnh báo thì chỗ đó là giờ đến + quãng còn lại). Dưới: tên đường
+     sắp rẽ vào. Không có dãy làn. Không dẫn đường thì dùng chung màn rảnh. */
+  #define MT_TURN_D 132
+  #define MT_TURN_X 8
+  #define MT_TURN_Y 2
+  #define MT_DIST_W 148
+  #define MT_DIST_Y 141
+  #define MT_SPEED_X 148
+  #define MT_SPEED_Y 8
+  #define MT_SPEED_W 142        /* chừa chữ trạng thái "W B" ở x≥292 */
+  #define MT_SPEED_H 84
+  #define MT_UNIT_Y 92
+  #define MT_LIMIT_D 66
+  #define MT_LIMIT_X 150
+  #define MT_LIMIT_Y 116
+  #define MT_COL_X 222
+  #define MT_COL_W 94
+  #define MT_ALERT_X (MT_COL_X + (MT_COL_W - 44) / 2)
+  #define MT_ALERT_Y 104
+  #define MT_ALERT_DIST_Y 148
+  #define MT_ALERT_NAME_Y 172
+  #define MT_ETA_Y 118
+  #define MT_REMAIN_Y 150
+  #define MT_BAR_Y 196
+  #define MT_STREET_Y 205
+
+/* Thanh tiến độ tới chỗ rẽ, nằm đè lên vạch chia tầng. */
+#define TURN_BAR_H 5
+#define TURN_BAR_COLOR 0x30D158
+#define TURN_BAR_CLOSE_M 100 /* dưới mức này đổi sang màu cảnh báo */
+
 
 #define W DISPLAY_W
 #define H DISPLAY_H
@@ -203,7 +240,7 @@ LV_FONT_DECLARE(font_dist_34)
   #define INFO_Y   180
 
 #define LIMIT_X (W - LIMIT_D - 4)
-#define LIMIT_Y 12
+#define LIMIT_Y 24 /* dưới chữ trạng thái "W B" ở góc phải */
 
 /* Số tốc độ căn phải, mọc dần sang trái khi lên 3 chữ số. */
 #define SPEED_R (LIMIT_X - 8)
@@ -263,7 +300,7 @@ static struct {
     lv_obj_t *alert_fallback[HUD_VISIBLE_ALERTS];
     lv_obj_t *alert_distances[HUD_VISIBLE_ALERTS];
     lv_obj_t *alert_details[HUD_VISIBLE_ALERTS];
-    lv_obj_t *avg_bar;
+    lv_obj_t *avg_bar, *turn_bar;
     lv_obj_t *overlay, *overlay_icon, *overlay_text, *cached_badge;
     lv_obj_t *overlay_clock, *overlay_hh, *overlay_mm, *overlay_date;
     lv_obj_t *ble_dot, *wifi_dot;
@@ -303,6 +340,12 @@ static uint32_t live_tick = 0;
 /* Dòng dưới cùng đổi chỗ theo bố cục, nên render_info không được
    hardcode toạ độ. */
 static int info_x = 4, info_y = INFO_Y;
+
+static turn_progress_t turn_progress;
+
+/* Mọi bố cục trừ "dải ngang": dùng chung bộ widget và màn rảnh của bố cục Waze. */
+static bool rich_layout(void) { return cfg_layout != UI_LAYOUT_SPEED; }
+static bool moto_nav(void) { return cfg_layout == UI_LAYOUT_MOTO && !idle_clock; }
 
 static const palette_t *palette(void)
 {
@@ -359,9 +402,13 @@ static void place_band(const palette_t *p)
     lv_obj_add_flag(ui.eta_label, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(ui.eta_value, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(ui.speed_unit, LV_OBJ_FLAG_HIDDEN);
+    ui_maneuver_set_size(ui.turn_canvas, 66);
     lv_obj_set_pos(ui.turn, COL_L_X + 22, 4);
     lv_obj_set_pos(ui.turn_canvas, COL_L_X + 22, 4);
     lv_obj_set_pos(ui.exit_badge, COL_L_X + 58, 6);
+    lv_obj_set_style_text_font(ui.turn, &F_TURN, 0);
+    lv_obj_set_y(ui.turn_bar, BAND_Y - TURN_BAR_H / 2);
+    lv_obj_set_style_text_font(ui.dist, &F_DIST, 0);
     lv_obj_set_width(ui.dist, COL_L_W);
     lv_obj_set_pos(ui.dist, COL_L_X, BAND_DIST_Y);
 
@@ -400,7 +447,9 @@ static void place_waze(const palette_t *p)
 {
     /* --- tầng trên: rẽ --- */
     lv_obj_set_style_text_font(ui.turn, &F_TURN, 0);
-    lv_obj_set_pos(ui.turn, WZ_TURN_X, WZ_TURN_Y);
+    ui_maneuver_set_size(ui.turn_canvas, WZ_TURN_D);
+    lv_obj_set_pos(ui.turn, WZ_TURN_X + (WZ_TURN_D - 64) / 2, WZ_TURN_Y + (WZ_TURN_D - 64) / 2);
+    lv_obj_set_y(ui.turn_bar, WZ_DIVIDER_Y - TURN_BAR_H / 2);
     lv_obj_set_pos(ui.turn_canvas, WZ_TURN_X, WZ_TURN_Y);
     lv_obj_set_pos(ui.exit_badge, WZ_TURN_X + 36, WZ_TURN_Y);
     lv_obj_set_style_text_font(ui.dist, &F_DIST, 0);
@@ -514,12 +563,55 @@ static void place_waze_idle(void)
     lv_obj_add_flag(ui.eta_divider, LV_OBJ_FLAG_HIDDEN);
 }
 
+/* Chồng lên place_waze: chỉ dời những thứ màn xe máy còn giữ, phần còn lại ẩn
+   trong hide_for_moto. */
+static void place_moto(void)
+{
+    ui_maneuver_set_size(ui.turn_canvas, MT_TURN_D);
+    lv_obj_set_pos(ui.turn, MT_TURN_X + (MT_TURN_D - 64) / 2, MT_TURN_Y + (MT_TURN_D - 64) / 2);
+    lv_obj_set_pos(ui.turn_canvas, MT_TURN_X, MT_TURN_Y);
+    lv_obj_set_style_text_font(ui.dist, &font_dist_60, 0);
+    lv_obj_set_width(ui.dist, MT_DIST_W);
+    lv_obj_set_pos(ui.dist, 0, MT_DIST_Y);
+
+    lv_obj_set_size(ui.speed_bubble, MT_SPEED_W, MT_SPEED_H);
+    lv_obj_set_pos(ui.speed_bubble, MT_SPEED_X, MT_SPEED_Y);
+    lv_obj_set_width(ui.speed_unit, MT_SPEED_W);
+    lv_obj_set_pos(ui.speed_unit, MT_SPEED_X, MT_UNIT_Y);
+    lv_obj_set_size(ui.ring, MT_LIMIT_D, MT_LIMIT_D);
+    lv_obj_set_pos(ui.ring, MT_LIMIT_X, MT_LIMIT_Y);
+
+    lv_obj_set_pos(ui.eta_value, MT_COL_X, MT_ETA_Y);
+    lv_obj_set_width(ui.remain_dist, MT_COL_W);
+    lv_obj_set_pos(ui.remain_dist, MT_COL_X, MT_REMAIN_Y);
+
+    lv_obj_set_y(ui.turn_bar, MT_BAR_Y);
+    lv_obj_set_style_text_font(ui.street, &font_vn_26, 0);
+    lv_obj_set_width(ui.street, W - 8);
+    lv_obj_set_pos(ui.street, 4, MT_STREET_Y);
+}
+
+static void hide_for_moto(bool alert)
+{
+    lv_obj_t *const unused[] = {
+        ui.lanes, ui.divider, ui.eta_divider, ui.eta_label, ui.remain_time, ui.street_next,
+        ui.next_label, ui.next_icon, ui.clock_time_box, ui.live_dot, ui.live_trip,
+    };
+    for (size_t i = 0; i < sizeof(unused) / sizeof(unused[0]); ++i)
+        lv_obj_add_flag(unused[i], LV_OBJ_FLAG_HIDDEN);
+    if (alert) {
+        lv_obj_add_flag(ui.eta_value, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(ui.remain_dist, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 static void place(void)
 {
     const palette_t *p = palette();
-    if (cfg_layout == UI_LAYOUT_WAZE) {
+    if (rich_layout()) {
         place_waze(p);
         if (idle_clock) place_waze_idle();
+        else if (cfg_layout == UI_LAYOUT_MOTO) place_moto();
     } else {
         place_band(p);
     }
@@ -779,6 +871,13 @@ void ui_create(void)
     lv_obj_set_style_radius(ui.avg_bar, 0, 0);
     lv_obj_add_flag(ui.avg_bar, LV_OBJ_FLAG_HIDDEN);
 
+    ui.turn_bar = lv_obj_create(nav);
+    lv_obj_remove_style_all(ui.turn_bar);
+    lv_obj_set_size(ui.turn_bar, 0, TURN_BAR_H);
+    lv_obj_set_style_bg_opa(ui.turn_bar, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(ui.turn_bar, TURN_BAR_H / 2, 0);
+    lv_obj_add_flag(ui.turn_bar, LV_OBJ_FLAG_HIDDEN);
+
     /* --- màn chờ khi chưa có liên kết ---
        Phủ KÍN (không mờ một nửa): HUD trước đây lộ số 0 km/h và biển giới hạn
        cũ phía sau, trông như đang chạy. Bố cục một cột căn giữa:
@@ -909,7 +1008,7 @@ static void apply_palette(void)
     /* Bố cục Waze giữ biển trắng chữ đen kể cả ban đêm — đó là thứ làm nó
        nhận ra ngay là biển báo giao thông. Bố cục dải thì đổi sang nền tối để
        đỡ loá, vì ở đó vòng tròn nhỏ hơn và nằm sát mép. */
-    bool waze = cfg_layout == UI_LAYOUT_WAZE;
+    bool waze = rich_layout();
     lv_obj_set_style_bg_color(ui.ring, waze ? THEME_DAY.ring_fill : p->ring_fill, 0);
     lv_obj_set_style_text_color(ui.limit, waze ? THEME_DAY.ring_text : p->ring_text, 0);
     lv_obj_set_style_text_color(ui.street, p->street, 0);
@@ -1136,7 +1235,7 @@ static void render_lanes(const hud_state_t *s)
         lv_obj_add_flag(ui.lanes, LV_OBJ_FLAG_HIDDEN);
         return;
     }
-    if (cfg_layout == UI_LAYOUT_WAZE) {
+    if (rich_layout()) {
         /* Tới 9 làn vừa dưới cột rẽ + tốc độ. Nhiều hơn thì dãy làn chiếm cả bề
            ngang (12 × 26 = 312 px) và render_info ẩn hai cảnh báo phụ cùng hàng:
            sắp vào nút giao lớn thì chọn đúng làn quan trọng hơn cảnh báo xa. */
@@ -1144,7 +1243,8 @@ static void render_lanes(const hud_state_t *s)
         bool side = s->lane_count <= WZ_LANES_MAX_SIDE;
         lanes_cover_left = !side;
         lv_obj_set_width(ui.lanes, lanes_wide ? W : side ? WZ_LANES_SIDE_W : WZ_LANES_W);
-        lv_obj_set_x(ui.lanes, side ? WZ_LANES_SIDE_X : WZ_LANES_X);
+        lv_obj_set_pos(ui.lanes, side ? WZ_LANES_SIDE_X : WZ_LANES_X,
+                       side ? WZ_LANES_Y : WZ_LANES_LOW_Y);
     }
 
     /* "#RRGGBB ...#" là cú pháp đổi màu trong chuỗi của LVGL, nên mỗi làn có màu
@@ -1193,7 +1293,7 @@ static bool render_trip_live(bool room)
     bool fresh = live_km >= 0 && lv_tick_elaps(live_tick) <= LIVE_STALE_MS;
     /* Màn rảnh: dải dưới, nhường cảnh báo. Dẫn đường: ô trống bên trái đồng hồ
        ở hàng cuối (cảnh báo đã có cột riêng ở trên nên không phải nhường). */
-    bool show = fresh && cfg_layout == UI_LAYOUT_WAZE && (!idle_clock || room);
+    bool show = fresh && rich_layout() && (!idle_clock || room);
     if (!show) {
         lv_obj_add_flag(ui.live_dot, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(ui.live_trip, LV_OBJ_FLAG_HIDDEN);
@@ -1246,9 +1346,8 @@ static void render_info(const hud_state_t *s)
         lv_obj_add_flag(ui.alert_details[i], LV_OBJ_FLAG_HIDDEN);
     }
     lv_obj_set_width(ui.info, W - info_x - 4);
-    if (cfg_layout == UI_LAYOUT_WAZE) {
+    if (rich_layout()) {
         lv_obj_add_flag(ui.alert_sign, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_set_width(ui.street, WZ_STREET_W);
         set_clock_blocked_by_alert(false);
         {
             lv_obj_add_flag(ui.info, LV_OBJ_FLAG_HIDDEN);
@@ -1298,7 +1397,7 @@ static void render_info(const hud_state_t *s)
             }
             if (lanes_wide && count > 1) count = 1;
             /* Màn rảnh: cột phải chỉ đủ 1 cảnh báo (dưới biển nhỏ). */
-            if (idle_clock && count > 1) count = 1;
+            if ((idle_clock || moto_nav()) && count > 1) count = 1;
             /* Dải chuyến nằm gọn dưới "km/h" — cụm tốc độ + biển giữ nguyên chỗ. */
             render_trip_live(count == 0);
             bool raise = false;
@@ -1313,7 +1412,7 @@ static void render_info(const hud_state_t *s)
                 bool large = i == 0;
                 /* Không dẫn đường: cột cảnh báo bên phải nhường chỗ cho biển
                    giới hạn lớn, cảnh báo dồn xuống tầng dưới. */
-                bool idle = idle_clock;
+                bool idle = idle_clock, moto = moto_nav();
                 /* Màn rảnh chỉ còn 1 cảnh báo (count đã cắt ở trên). */
                 int x = i == 0 ? (idle ? WZ_IDLE_ALERT_X : WZ_ALERT_X)
                         : i == 1 ? WZ_ALERT2_X1 : WZ_ALERT2_X2;
@@ -1325,6 +1424,14 @@ static void render_info(const hud_state_t *s)
                 int text_w = large ? (idle ? WZ_IDLE_COL_W : WZ_ALERT_COL_W) : WZ_ALERT_COL_W / 2;
                 int text_x = large ? (idle ? WZ_IDLE_COL_X : WZ_ALERT_COL_X)
                                    : x + size / 2 - text_w / 2;
+                if (moto) {
+                    x = MT_ALERT_X;
+                    y = MT_ALERT_Y;
+                    dist_y = MT_ALERT_DIST_Y;
+                    name_y = MT_ALERT_NAME_Y;
+                    text_x = MT_COL_X;
+                    text_w = MT_COL_W;
+                }
                 const lv_image_dsc_t *bitmap = hud_alert_bitmap(a->kind,
                     a->has_value ? a->value : -1, a->traffic_severity, large);
                 if (bitmap) {
@@ -1357,6 +1464,7 @@ static void render_info(const hud_state_t *s)
                     snprintf(buf, sizeof(buf), "%d.%dkm", a->distance / 1000, (a->distance % 1000) / 100);
                 else snprintf(buf, sizeof(buf), "%dm", a->distance);
                 lv_obj_t *distance = ui.alert_distances[i];
+                lv_obj_set_style_text_font(distance, moto ? &font_vn_22 : &font_vn_16, 0);
                 lv_obj_set_pos(distance, text_x, dist_y);
                 lv_obj_set_width(distance, text_w);
                 lv_obj_set_style_text_align(distance, LV_TEXT_ALIGN_CENTER, 0);
@@ -1371,16 +1479,31 @@ static void render_info(const hud_state_t *s)
                 else if (a->kind == HUD_ALERT_SPEED_DROP && a->has_value
                          && ui_limit_change(s->limit, a->value)[0])
                     snprintf(buf, sizeof(buf), "%s · %s", ui_limit_change(s->limit, a->value), ui_alert_name(a->kind));
-                else snprintf(buf, sizeof(buf), "%s", ui_alert_name(a->kind));
+                else {
+                    /* Cột cảnh báo khi dẫn đường chỉ rộng 78 px: "Cam đèn đỏ"
+                       vừa một dòng, "Camera đèn đỏ" thì không. */
+                    const char *name = ui_alert_name(a->kind);
+                    bool shorten = !idle && !moto && !strncmp(name, "Camera ", 7);
+                    snprintf(buf, sizeof(buf), "%s%s", shorten ? "Cam " : "",
+                             shorten ? name + 7 : name);
+                }
                 lv_obj_set_pos(ui.alert_details[i], text_x, name_y);
                 lv_obj_set_width(ui.alert_details[i], text_w);
                 lv_obj_set_style_text_align(ui.alert_details[i], LV_TEXT_ALIGN_CENTER, 0);
+                /* Chỉ một cảnh báo thì bên dưới còn trống: tên dài xuống dòng cho
+                   đọc được ngay thay vì chạy chữ. */
+                lv_label_set_long_mode(ui.alert_details[i], count == 1 && !moto
+                    ? LV_LABEL_LONG_WRAP : LV_LABEL_LONG_SCROLL_CIRCULAR);
                 lv_label_set_text(ui.alert_details[i], buf);
                 if (large) lv_obj_remove_flag(ui.alert_details[i], LV_OBJ_FLAG_HIDDEN);
             }
+            if (moto_nav()) hide_for_moto(count > 0);
             return;
         }
     }
+
+    /* Bố cục Waze ẩn dòng này; quay về dải ngang phải mở lại. */
+    lv_obj_remove_flag(ui.info, LV_OBJ_FLAG_HIDDEN);
 
     if (s->avg_zone) {
         set_clock_blocked_by_alert(true);
@@ -1400,7 +1523,7 @@ static void render_info(const hud_state_t *s)
         lv_obj_remove_flag(ui.avg_bar, LV_OBJ_FLAG_HIDDEN);
 #ifdef WZ_ALERT_X
         /* Ô cảnh báo là mỏ neo thị giác; dòng chữ bên dưới nói còn bao xa. */
-        if (cfg_layout == UI_LAYOUT_WAZE) {
+        if (rich_layout()) {
             lv_label_set_text(ui.alert_sign, ICO_NO_PASSING);
             lv_obj_set_style_text_color(ui.alert_sign, p->avg, 0);
             lv_obj_remove_flag(ui.alert_sign, LV_OBJ_FLAG_HIDDEN);
@@ -1453,7 +1576,7 @@ static void render_info(const hud_state_t *s)
         lv_obj_set_pos(ui.info, info_x + 30, info_y);
         lv_obj_set_width(ui.info, W - info_x - 34);
 #ifdef WZ_ALERT_X
-        if (cfg_layout == UI_LAYOUT_WAZE) {
+        if (rich_layout()) {
             lv_label_set_text(ui.alert_sign, ui_alert_icon(a->kind));
             lv_obj_set_style_text_color(ui.alert_sign, p->alert, 0);
             lv_obj_remove_flag(ui.alert_sign, LV_OBJ_FLAG_HIDDEN);
@@ -1483,13 +1606,26 @@ static void render_info(const hud_state_t *s)
     lv_label_set_text(ui.info, buf);
 }
 
+static void render_turn_bar(const hud_state_t *s)
+{
+    int pct = turn_progress_update(&turn_progress, s);
+    if (pct < 0) {
+        lv_obj_add_flag(ui.turn_bar, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    lv_obj_set_width(ui.turn_bar, W * pct / 100);
+    lv_obj_set_style_bg_color(ui.turn_bar, s->distance <= TURN_BAR_CLOSE_M
+                              ? palette()->alert : lv_color_hex(TURN_BAR_COLOR), 0);
+    lv_obj_remove_flag(ui.turn_bar, LV_OBJ_FLAG_HIDDEN);
+}
+
 void ui_update(const hud_state_t *s)
 {
     const palette_t *p = palette();
     char buf[32];
 
     /* Vào/ra chế độ rảnh: đổi bố cục trước khi vẽ số liệu. */
-    bool idle = cfg_layout == UI_LAYOUT_WAZE && !s->nav;
+    bool idle = rich_layout() && !s->nav;
     if (idle != idle_clock) {
         idle_clock = idle;
         place();
@@ -1504,9 +1640,9 @@ void ui_update(const hud_state_t *s)
        hơn bắt hình khi đang liếc. */
     snprintf(buf, sizeof(buf), "%d", s->speed);
     lv_label_set_text(ui.speed, buf);
-    if (idle_clock)
+    if (idle_clock || moto_nav())
         lv_obj_set_style_text_font(ui.speed, &font_speed_112, 0);
-    else if (cfg_layout == UI_LAYOUT_WAZE)
+    else if (rich_layout())
         lv_obj_set_style_text_font(ui.speed, s->speed >= 100 ? &font_circle_54 : &font_circle_70, 0);
     /* §3 nói `over` chỉ bật khi vượt giới hạn CỘNG biên độ dung sai của mod
        (Waze mặc định +5 km/h), nên chạy 61 ở đường 60 vẫn là `over=0`. Trên
@@ -1514,14 +1650,12 @@ void ui_update(const hud_state_t *s)
        độ, chứ không phải biết khi nào Waze quyết định kêu. Vẫn tôn trọng
        `over` để không bỏ sót trường hợp producer bật nó vì lý do khác.
        App HUD Bridge luôn gửi `over` theo ngưỡng người dùng tự đặt → theo nó. */
-    bool over_limit = s->over
-        || (!s->over_present && s->limit > 0 && s->speed > s->limit);
-    lv_color_t speed_color = over_limit ? p->speed_over : p->speed;
+    lv_color_t speed_color = hud_over_limit(s) ? p->speed_over : p->speed;
     lv_obj_set_style_text_color(ui.speed, speed_color, 0);
-    if (cfg_layout == UI_LAYOUT_WAZE)
+    if (rich_layout())
         lv_obj_set_style_border_color(ui.speed_bubble, speed_color, 0);
     lv_obj_update_layout(ui.speed);
-    if (cfg_layout == UI_LAYOUT_WAZE) lv_obj_center(ui.speed);
+    if (rich_layout()) lv_obj_center(ui.speed);
     else lv_obj_align(ui.speed, LV_ALIGN_TOP_RIGHT, 0, 0);
 
     /* lim = 0 nghĩa là chưa biết ⇒ ẩn hẳn biển, không hiện số 0. */
@@ -1535,7 +1669,7 @@ void ui_update(const hud_state_t *s)
             lv_obj_set_style_text_font(ui.limit, idle_alert ? &font_limit_40
                                        : s->limit >= 100 ? &font_circle_62 : &font_circle_70, 0);
             lv_obj_center(ui.limit);
-        } else if (cfg_layout == UI_LAYOUT_WAZE) {
+        } else if (rich_layout()) {
             lv_obj_set_style_text_font(ui.limit, s->limit >= 100 ? &font_dist_34 : &F_LIMIT, 0);
             lv_obj_center(ui.limit);
         }
@@ -1551,6 +1685,8 @@ void ui_update(const hud_state_t *s)
     char dist[16];
     format_distance(s->distance, dist, sizeof(dist));
     lv_label_set_text(ui.dist, dist);
+    if (moto_nav()) /* "12,5 km" cỡ 60 không vừa cột trái */
+        lv_obj_set_style_text_font(ui.dist, s->distance >= 10000 ? &font_dist_40 : &font_dist_60, 0);
 
     bool roundabout = s->turn == HUD_TURN_ROUNDABOUT
                       || s->turn == HUD_TURN_ROUNDABOUT_LEFT
@@ -1570,12 +1706,14 @@ void ui_update(const hud_state_t *s)
        tầng dưới luôn là đường ĐANG đi (thiếu thì mới lấy đường sắp tới).
        Bố cục dải không có chỗ thứ hai: đang dẫn đường thì ưu tiên đường sắp tới. */
     const char *street;
-    if (cfg_layout == UI_LAYOUT_WAZE)
+    if (moto_nav())
+        street = s->street_next[0] ? s->street_next : s->street;
+    else if (rich_layout())
         street = s->street[0] ? s->street : s->street_next;
     else
         street = (s->nav && s->street_next[0]) ? s->street_next : s->street;
     lv_label_set_long_mode(ui.street, LV_LABEL_LONG_SCROLL_CIRCULAR);
-    lv_obj_set_style_text_align(ui.street, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_set_style_text_align(ui.street, moto_nav() ? LV_TEXT_ALIGN_CENTER : LV_TEXT_ALIGN_LEFT, 0);
     lv_label_set_text(ui.street, street);
 #ifdef WZ_CAR_X
     lv_obj_add_flag(ui.street_sub, LV_OBJ_FLAG_HIDDEN);
@@ -1593,7 +1731,7 @@ void ui_update(const hud_state_t *s)
         lv_obj_add_flag(ui.street_cur, LV_OBJ_FLAG_HIDDEN);
     }
 
-    bool show_next = cfg_layout == UI_LAYOUT_WAZE && s->nav && hud_turn_known(s->turn_next);
+    bool show_next = rich_layout() && s->nav && hud_turn_known(s->turn_next);
     if (show_next) {
         lv_label_set_text(ui.next_icon, ui_turn_icon(s->turn_next));
         lv_obj_remove_flag(ui.next_label, LV_OBJ_FLAG_HIDDEN);
@@ -1604,11 +1742,12 @@ void ui_update(const hud_state_t *s)
     }
 
     render_lanes(s);
+    render_turn_bar(s);
 
     /* Đường sắp tới dưới mũi tên; nhường chỗ khi dãy làn chiếm cột trái — lúc
        đó sắp vào nút giao, chọn đúng làn quan trọng hơn đọc tên đường. Thiếu
        `st` thì `st2` đã nằm ở dòng lớn, không lặp lại. */
-    bool show_next_street = cfg_layout == UI_LAYOUT_WAZE && s->nav && s->street_next[0]
+    bool show_next_street = rich_layout() && s->nav && s->street_next[0]
                             && s->street[0] && !lanes_cover_left;
     if (show_next_street) {
         lv_label_set_text(ui.street_next, s->street_next);

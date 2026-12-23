@@ -35,7 +35,7 @@ static bool flip_state;
 
 /* Widgets sống */
 static lv_obj_t *bright_slider, *bright_value;
-static lv_obj_t *theme_btn, *layout_btn, *alerts_btn, *flip_btn;
+static lv_obj_t *theme_btn, *layout_btn, *alerts_btn, *flip_btn, *sound_btn, *mirror_btn;
 static lv_obj_t *dist_value, *dim_value;
 static lv_obj_t *save_status;
 static lv_obj_t *update_btn, *update_status;
@@ -60,12 +60,27 @@ static const char *theme_label(void)
 
 static const char *layout_label(void)
 {
-    return !strcmp(snapshot.value.layout, "speed") ? "Dải ngang" : "Vòng tròn";
+    if (!strcmp(snapshot.value.layout, "speed")) return "Dải ngang";
+    if (!strcmp(snapshot.value.layout, "moto")) return "Xe máy";
+    return "Vòng tròn";
 }
 
 static const char *alerts_label(void)
 {
     return snapshot.value.alerts ? "Bật" : "Tắt";
+}
+
+static const char *sound_label(void)
+{
+    if (!strcmp(snapshot.value.sound, "off")) return "Tắt";
+    if (!strcmp(snapshot.value.sound, "low")) return "Nhỏ";
+    if (!strcmp(snapshot.value.sound, "high")) return "To";
+    return "Vừa";
+}
+
+static const char *mirror_label(void)
+{
+    return snapshot.value.mirror ? "Bật" : "Tắt";
 }
 
 void ui_settings_set_handlers(ui_settings_patch_cb_t patch_cb,
@@ -91,6 +106,8 @@ void ui_settings_set_snapshot(const hud_config_snapshot_t *snap)
     if (theme_btn) lv_label_set_text(lv_obj_get_child(theme_btn, 0), theme_label());
     if (layout_btn) lv_label_set_text(lv_obj_get_child(layout_btn, 0), layout_label());
     if (alerts_btn) lv_label_set_text(lv_obj_get_child(alerts_btn, 0), alerts_label());
+    if (sound_btn) lv_label_set_text(lv_obj_get_child(sound_btn, 0), sound_label());
+    if (mirror_btn) lv_label_set_text(lv_obj_get_child(mirror_btn, 0), mirror_label());
     if (dist_value) {
         char buf[16];
         snprintf(buf, sizeof(buf), "%d m", snapshot.value.alert_dist);
@@ -204,7 +221,9 @@ static void cycle_layout(lv_event_t *event)
     (void)event;
     if (!have_snapshot || has_outstanding) return;
     hud_config_t value = snapshot.value;
-    strcpy(value.layout, !strcmp(value.layout, "waze") ? "speed" : "waze");
+    strcpy(value.layout, !strcmp(value.layout, "waze")    ? "speed"
+                         : !strcmp(value.layout, "speed") ? "moto"
+                                                          : "waze");
     submit(HUD_CONFIG_FIELD_LAYOUT, &value);
 }
 
@@ -215,6 +234,27 @@ static void toggle_alerts(lv_event_t *event)
     hud_config_t value = snapshot.value;
     value.alerts = !value.alerts;
     submit(HUD_CONFIG_FIELD_ALERTS, &value);
+}
+
+static void cycle_sound(lv_event_t *event)
+{
+    (void)event;
+    if (!have_snapshot || has_outstanding) return;
+    hud_config_t value = snapshot.value;
+    strcpy(value.sound, !strcmp(value.sound, "off")   ? "low"
+                        : !strcmp(value.sound, "low") ? "mid"
+                        : !strcmp(value.sound, "mid") ? "high"
+                                                      : "off");
+    submit(HUD_CONFIG_FIELD_SOUND, &value);
+}
+
+static void toggle_mirror(lv_event_t *event)
+{
+    (void)event;
+    if (!have_snapshot || has_outstanding) return;
+    hud_config_t value = snapshot.value;
+    value.mirror = !value.mirror;
+    submit(HUD_CONFIG_FIELD_MIRROR, &value);
 }
 
 static void step_alert_dist(lv_event_t *event)
@@ -386,6 +426,10 @@ void ui_settings_page_enter(lv_obj_t *parent)
     alerts_btn = value_button(content, alerts_label(), w - EDGE - 130, y, 110, toggle_alerts);
     y += row_h;
 
+    row_label(content, "Âm cảnh báo", y + 5);
+    sound_btn = value_button(content, sound_label(), w - EDGE - 130, y, 110, cycle_sound);
+    y += row_h;
+
     /* 5. Ngưỡng cảnh báo — bước 100, hiện giá trị nguyên không làm tròn. */
     row_label(content, "Ngưỡng cảnh báo", y);
     y += 24;
@@ -413,6 +457,11 @@ void ui_settings_page_enter(lv_obj_t *parent)
     /* 7. Xoay màn 180° — đổi phía cổng USB khi gắn trên taplo. */
     row_label(content, "Xoay màn", y + 5);
     flip_btn = value_button(content, flip_label(), w - EDGE - 130, y, 110, toggle_flip);
+    y += row_h;
+
+    /* Chiếu lên kính lái: chữ hiện ngược trên màn, đọc xuôi trên kính. */
+    row_label(content, "Lật gương (kính lái)", y + 5);
+    mirror_btn = value_button(content, mirror_label(), w - EDGE - 130, y, 110, toggle_mirror);
     y += row_h + 4;
 
     /* Hiệu chỉnh cảm ứng + dòng kết quả lưu. */
@@ -446,6 +495,8 @@ void ui_settings_page_exit(void)
     layout_btn = NULL;
     alerts_btn = NULL;
     flip_btn = NULL;
+    sound_btn = NULL;
+    mirror_btn = NULL;
     dist_value = NULL;
     dim_value = NULL;
     save_status = NULL;

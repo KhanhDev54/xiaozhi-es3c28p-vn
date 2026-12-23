@@ -1,4 +1,4 @@
-/* Cấu hình thiết bị qua `cfg_*` — 6 mục thật của HUD.
+/* Cấu hình thiết bị qua `cfg_*` — 8 mục thật của HUD.
  *
  * Giữ nguyên logic giao thức của bản mẫu trong SDK vì nó đã đúng: staging
  * riêng, kiểm tx/rev/count/id/kiểu/khoảng, và CHỈ ghi NVS sau `cfg_set_commit`
@@ -25,7 +25,7 @@
 #include <string.h>
 
 #define CFG_NS "hud_cfg"
-#define CFG_COUNT 6
+#define CFG_COUNT 8
 #define LOCAL_QUEUE_DEPTH 4
 
 /* Thứ tự này quyết định bit trong received_mask, đừng đổi. */
@@ -36,6 +36,8 @@ enum {
     F_ALERTS,
     F_ALERT_DIST,
     F_DIM_IDLE,
+    F_SOUND,
+    F_MIRROR,
 };
 
 static hud_config_t active = {
@@ -45,6 +47,8 @@ static hud_config_t active = {
     .alerts = true,
     .alert_dist = 800,
     .dim_idle = 5,
+    .sound = "mid",
+    .mirror = false,
 };
 static hud_config_t draft;
 static uint32_t revision = 1;
@@ -82,10 +86,14 @@ static bool enum_ok(const char *value, const char *const *allowed, int count)
     return false;
 }
 
+static const char *const LAYOUTS[] = {"waze", "speed", "moto"};
+static const char *const SOUNDS[] = {"off", "low", "mid", "high"};
+#define N_LAYOUTS 3
+#define N_SOUNDS 4
+
 static bool value_valid(hud_config_field_t field, const hud_config_t *candidate)
 {
     static const char *const themes[] = {"auto", "day", "night"};
-    static const char *const layouts[] = {"waze", "speed"};
     switch (field) {
     case HUD_CONFIG_FIELD_BRIGHTNESS:
         return candidate->brightness >= 10 && candidate->brightness <= 100
@@ -93,13 +101,17 @@ static bool value_valid(hud_config_field_t field, const hud_config_t *candidate)
     case HUD_CONFIG_FIELD_THEME:
         return enum_ok(candidate->theme, themes, 3);
     case HUD_CONFIG_FIELD_LAYOUT:
-        return enum_ok(candidate->layout, layouts, 2);
+        return enum_ok(candidate->layout, LAYOUTS, N_LAYOUTS);
     case HUD_CONFIG_FIELD_ALERTS:
         return true; /* bool */
     case HUD_CONFIG_FIELD_ALERT_DIST:
         return candidate->alert_dist >= 200 && candidate->alert_dist <= 2000;
     case HUD_CONFIG_FIELD_DIM_IDLE:
         return candidate->dim_idle >= 0 && candidate->dim_idle <= 30;
+    case HUD_CONFIG_FIELD_SOUND:
+        return enum_ok(candidate->sound, SOUNDS, N_SOUNDS);
+    case HUD_CONFIG_FIELD_MIRROR:
+        return true; /* bool */
     default:
         return false;
     }
@@ -112,7 +124,7 @@ static bool candidate_valid(const hud_config_t *candidate)
     return true;
 }
 
-/* ---- Persist chung: ghi toàn bộ 6 key + rev. Active chỉ đổi khi trả true. ---- */
+/* ---- Persist chung: ghi toàn bộ 8 key + rev. Active chỉ đổi khi trả true. ---- */
 
 static bool persist_candidate(const hud_config_t *candidate, uint32_t next_revision)
 {
@@ -124,6 +136,8 @@ static bool persist_candidate(const hud_config_t *candidate, uint32_t next_revis
     if (err == ESP_OK) err = nvs_set_u8(nvs, "alerts", candidate->alerts ? 1 : 0);
     if (err == ESP_OK) err = nvs_set_i32(nvs, "alrdist", candidate->alert_dist);
     if (err == ESP_OK) err = nvs_set_i32(nvs, "dimidle", candidate->dim_idle);
+    if (err == ESP_OK) err = nvs_set_str(nvs, "sound", candidate->sound);
+    if (err == ESP_OK) err = nvs_set_u8(nvs, "mirror", candidate->mirror ? 1 : 0);
     if (err == ESP_OK) err = nvs_set_u32(nvs, "rev", next_revision);
     if (err == ESP_OK) err = nvs_commit(nvs);
     nvs_close(nvs);
@@ -203,6 +217,8 @@ void hud_config_process_local(void)
     case HUD_CONFIG_FIELD_ALERTS:     candidate.alerts = patch.value.alerts; break;
     case HUD_CONFIG_FIELD_ALERT_DIST: candidate.alert_dist = patch.value.alert_dist; break;
     case HUD_CONFIG_FIELD_DIM_IDLE:   candidate.dim_idle = patch.value.dim_idle; break;
+    case HUD_CONFIG_FIELD_SOUND:      memcpy(candidate.sound, patch.value.sound, sizeof(candidate.sound)); break;
+    case HUD_CONFIG_FIELD_MIRROR:     candidate.mirror = patch.value.mirror; break;
     default: break;
     }
     if (!candidate_valid(&candidate)) {
@@ -278,9 +294,11 @@ void hlp_device_config_init(void)
         if (nvs_get_i32(nvs, "alrdist", &value) == ESP_OK) active.alert_dist = value;
         if (nvs_get_i32(nvs, "dimidle", &value) == ESP_OK) active.dim_idle = value;
         if (nvs_get_u8(nvs, "alerts", &flag) == ESP_OK) active.alerts = flag != 0;
+        if (nvs_get_u8(nvs, "mirror", &flag) == ESP_OK) active.mirror = flag != 0;
         (void)nvs_get_u32(nvs, "rev", &revision);
         load_string(nvs, "theme", active.theme, sizeof(active.theme));
         load_string(nvs, "layout", active.layout, sizeof(active.layout));
+        load_string(nvs, "sound", active.sound, sizeof(active.sound));
         nvs_close(nvs);
     }
     /* Publish snapshot ngay lúc khởi động, trước cả khi có điện thoại. */
@@ -323,9 +341,9 @@ void hlp_device_config_publish(hlp_send_line_t send, void *user)
 
     root = item("layout", "selection", "Bố cục");
     cJSON_AddStringToObject(root, "value", active.layout);
-    static const char *const layout_v[] = {"waze", "speed"};
-    static const char *const layout_l[] = {"Vòng tròn (Waze)", "Dải ngang (số to)"};
-    add_options(root, layout_v, layout_l, 2);
+    static const char *const layout_l[] = {"Vòng tròn (Waze)", "Dải ngang (số to)",
+                                           "Xe máy (mũi tên to)"};
+    add_options(root, LAYOUTS, layout_l, N_LAYOUTS);
     send_json(root, send, user);
 
     root = item("alerts", "toggle", "Hiện cảnh báo");
@@ -344,6 +362,17 @@ void hlp_device_config_publish(hlp_send_line_t send, void *user)
     cJSON_AddNumberToObject(root, "min", 0);
     cJSON_AddNumberToObject(root, "max", 30);
     cJSON_AddStringToObject(root, "description", "0 = không bao giờ tắt");
+    send_json(root, send, user);
+
+    root = item("sound", "selection", "Âm cảnh báo");
+    cJSON_AddStringToObject(root, "value", active.sound);
+    static const char *const sound_l[] = {"Tắt", "Nhỏ", "Vừa", "To"};
+    add_options(root, SOUNDS, sound_l, N_SOUNDS);
+    send_json(root, send, user);
+
+    root = item("mirror", "toggle", "Lật gương");
+    cJSON_AddBoolToObject(root, "value", active.mirror);
+    cJSON_AddStringToObject(root, "description", "Chiếu lên kính lái");
     send_json(root, send, user);
 
     root = envelope("cfg_end");
@@ -439,8 +468,7 @@ bool hlp_device_config_handle(const cJSON *root, hlp_send_line_t send, void *use
             valid = enum_value(value, draft.theme, sizeof(draft.theme), allowed, 3);
             received_mask |= valid ? 1u << F_THEME : 0;
         } else if (!strcmp(field, "layout")) {
-            static const char *const allowed[] = {"waze", "speed"};
-            valid = enum_value(value, draft.layout, sizeof(draft.layout), allowed, 2);
+            valid = enum_value(value, draft.layout, sizeof(draft.layout), LAYOUTS, N_LAYOUTS);
             received_mask |= valid ? 1u << F_LAYOUT : 0;
         } else if (!strcmp(field, "alerts")) {
             valid = cJSON_IsBool(value);
@@ -454,6 +482,13 @@ bool hlp_device_config_handle(const cJSON *root, hlp_send_line_t send, void *use
             valid = in_range(value, 0, 30);
             if (valid) draft.dim_idle = value->valueint;
             received_mask |= valid ? 1u << F_DIM_IDLE : 0;
+        } else if (!strcmp(field, "sound")) {
+            valid = enum_value(value, draft.sound, sizeof(draft.sound), SOUNDS, N_SOUNDS);
+            received_mask |= valid ? 1u << F_SOUND : 0;
+        } else if (!strcmp(field, "mirror")) {
+            valid = cJSON_IsBool(value);
+            if (valid) draft.mirror = cJSON_IsTrue(value);
+            received_mask |= valid ? 1u << F_MIRROR : 0;
         } else {
             valid = false;
         }

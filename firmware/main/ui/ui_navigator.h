@@ -17,6 +17,7 @@ typedef enum {
 typedef enum {
     UI_LAYOUT_WAZE = 0, /* mặc định: vòng tròn chồng nhau, phong cách HUD V2 */
     UI_LAYOUT_SPEED,    /* dải ngang, chữ số tốc độ lớn nhất có thể */
+    UI_LAYOUT_MOTO,     /* xe máy / xe đạp: mũi tên và số thật to, ít chi tiết */
 } ui_layout_t;
 
 typedef enum {

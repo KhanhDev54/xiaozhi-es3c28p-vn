@@ -270,6 +270,11 @@ int main(int argc, char **argv)
             if (f < 0 || f >= frame_count) continue;
             ui_set_theme(UI_THEME_NIGHT);
 
+            /* Đi tới dần cho thanh tiến độ rẽ có quãng để tính. */
+            hud_state_t before = frames[f];
+            if (before.distance >= 0) before.distance += 300;
+            ui_update(&before);
+
             ui_set_layout(UI_LAYOUT_SPEED);
             ui_update(&frames[f]);
             snprintf(path, sizeof(path), "%s/frame_%02u_band.bmp", shot_dir, i);
@@ -278,6 +283,11 @@ int main(int argc, char **argv)
             ui_set_layout(UI_LAYOUT_WAZE);
             ui_update(&frames[f]);
             snprintf(path, sizeof(path), "%s/frame_%02u_waze.bmp", shot_dir, i);
+            shoot(disp, path);
+
+            ui_set_layout(UI_LAYOUT_MOTO);
+            ui_update(&frames[f]);
+            snprintf(path, sizeof(path), "%s/frame_%02u_moto.bmp", shot_dir, i);
             shoot(disp, path);
             printf("khung %d/%d → %s\n", f, frame_count, path);
         }
@@ -324,7 +334,7 @@ int main(int argc, char **argv)
 
     int index = 0;
     bool paused = false;
-    bool waze_layout = true;
+    ui_layout_t layout = UI_LAYOUT_WAZE;
     uint32_t next_at = SDL_GetTicks();
 
     ui_update(&frames[0]);
@@ -341,8 +351,8 @@ int main(int argc, char **argv)
             case SDLK_n:     ui_set_theme(UI_THEME_NIGHT); break;
             case SDLK_a:     ui_set_theme(UI_THEME_AUTO); break;
             case SDLK_l:
-                waze_layout = !waze_layout;
-                ui_set_layout(waze_layout ? UI_LAYOUT_WAZE : UI_LAYOUT_SPEED);
+                layout = (layout + 1) % (UI_LAYOUT_MOTO + 1);
+                ui_set_layout(layout);
                 ui_update(&frames[index]);
                 break;
             case SDLK_RIGHT:

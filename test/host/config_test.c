@@ -118,6 +118,8 @@ int main(void)
     assert(snap.value.alerts == false);
     assert(snap.value.alert_dist == 1000);
     assert(snap.value.dim_idle == 0);
+    /* Máy nâng cấp từ bản cũ chưa có hai key này → giữ mặc định. */
+    assert(!strcmp(snap.value.sound, "mid") && snap.value.mirror == false);
     puts("ok init loads + publishes snapshot");
 
     /* 2. Local patch hợp lệ → OK, revision tăng MỘT lần, NVS ghi đủ. */
@@ -181,24 +183,26 @@ int main(void)
     assert(nvs_get_i32(1, "alrdist", &d) == ESP_OK && d == 1000);
     puts("ok NVS failure rolls back RAM, no apply");
 
-    /* 7. Remote happy path: begin → 6 set → commit → ACK ok, revision+1. */
+    /* 7. Remote happy path: begin → 8 set → commit → ACK ok, revision+1. */
     uint32_t base_rev = hud_config_revision();
     send_buf[0] = '\0';
     char begin_buf[96];
     snprintf(begin_buf, sizeof(begin_buf),
-             "{\"t\":\"cfg_set_begin\",\"tx\":1,\"rev\":%u,\"count\":6}", base_rev);
+             "{\"t\":\"cfg_set_begin\",\"tx\":1,\"rev\":%u,\"count\":8}", base_rev);
     cJSON *msg = cJSON_Parse(begin_buf);
     assert(msg && hlp_device_config_handle(msg, send_cb, NULL));
     cJSON_Delete(msg);
     static const char *sets[] = {
         "{\"t\":\"cfg_set\",\"tx\":1,\"id\":\"brightness\",\"value\":70}",
         "{\"t\":\"cfg_set\",\"tx\":1,\"id\":\"theme\",\"value\":\"day\"}",
-        "{\"t\":\"cfg_set\",\"tx\":1,\"id\":\"layout\",\"value\":\"waze\"}",
+        "{\"t\":\"cfg_set\",\"tx\":1,\"id\":\"layout\",\"value\":\"moto\"}",
         "{\"t\":\"cfg_set\",\"tx\":1,\"id\":\"alerts\",\"value\":true}",
         "{\"t\":\"cfg_set\",\"tx\":1,\"id\":\"alert_dist\",\"value\":600}",
         "{\"t\":\"cfg_set\",\"tx\":1,\"id\":\"dim_idle\",\"value\":5}",
+        "{\"t\":\"cfg_set\",\"tx\":1,\"id\":\"sound\",\"value\":\"high\"}",
+        "{\"t\":\"cfg_set\",\"tx\":1,\"id\":\"mirror\",\"value\":true}",
     };
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 8; ++i) {
         msg = cJSON_Parse(sets[i]);
         assert(msg && hlp_device_config_handle(msg, send_cb, NULL));
         cJSON_Delete(msg);
@@ -210,18 +214,19 @@ int main(void)
     assert(take_cached(&snap));
     assert(snap.revision == base_rev + 1);
     assert(snap.value.brightness == 70 && !strcmp(snap.value.theme, "day"));
-    assert(!strcmp(snap.value.layout, "waze") && snap.value.alerts == true);
+    assert(!strcmp(snap.value.sound, "high") && snap.value.mirror == true);
+    assert(!strcmp(snap.value.layout, "moto") && snap.value.alerts == true);
     assert(snap.value.alert_dist == 600 && snap.value.dim_idle == 5);
     puts("ok remote transaction happy path");
 
     /* 8. Revision đổi giữa begin và commit → ACK lỗi revision, bỏ staging. */
     base_rev = hud_config_revision();
     snprintf(begin_buf, sizeof(begin_buf),
-             "{\"t\":\"cfg_set_begin\",\"tx\":2,\"rev\":%u,\"count\":6}", base_rev);
+             "{\"t\":\"cfg_set_begin\",\"tx\":2,\"rev\":%u,\"count\":8}", base_rev);
     msg = cJSON_Parse(begin_buf);
     assert(msg && hlp_device_config_handle(msg, send_cb, NULL));
     cJSON_Delete(msg);
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 8; ++i) {
         msg = cJSON_Parse(sets[i]);
         /* đổi tx sang 2 */
         cJSON_ReplaceItemInObjectCaseSensitive(msg, "tx", cJSON_CreateNumber(2));
@@ -241,7 +246,7 @@ int main(void)
     /* 9. Transaction thiếu field → ACK lỗi, không commit. */
     base_rev = hud_config_revision();
     char begin[64];
-    snprintf(begin, sizeof(begin), "{\"t\":\"cfg_set_begin\",\"tx\":3,\"rev\":%u,\"count\":6}",
+    snprintf(begin, sizeof(begin), "{\"t\":\"cfg_set_begin\",\"tx\":3,\"rev\":%u,\"count\":8}",
              base_rev);
     msg = cJSON_Parse(begin);
     assert(msg && hlp_device_config_handle(msg, send_cb, NULL));
@@ -260,7 +265,7 @@ int main(void)
     msg = cJSON_Parse(begin);
     assert(msg && hlp_device_config_handle(msg, send_cb, NULL));
     cJSON_Delete(msg);
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 8; ++i) {
         msg = cJSON_Parse(sets[i]);
         cJSON_ReplaceItemInObjectCaseSensitive(msg, "tx", cJSON_CreateNumber(3));
         assert(hlp_device_config_handle(msg, send_cb, NULL));

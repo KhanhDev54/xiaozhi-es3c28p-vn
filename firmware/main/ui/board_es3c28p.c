@@ -42,6 +42,7 @@ static esp_lcd_panel_handle_t panel;
 static esp_lcd_panel_io_handle_t panel_io;
 static uint16_t *chunk;
 static bool flipped;
+static bool mirrored;
 
 static void backlight_init(void)
 {
@@ -114,7 +115,7 @@ void display_init(void)
     /* Hướng xoay: xem board_es3c28p.h. */
     ESP_ERROR_CHECK(esp_lcd_panel_swap_xy(panel, BOARD_LCD_SWAP_XY));
     ESP_ERROR_CHECK(esp_lcd_panel_mirror(panel, BOARD_LCD_MIRROR_X ^ flipped,
-                                         BOARD_LCD_MIRROR_Y ^ flipped));
+                                         BOARD_LCD_MIRROR_Y ^ flipped ^ mirrored));
     ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panel, true));
 
     chunk = heap_caps_malloc(DISPLAY_W * CHUNK_ROWS * sizeof(uint16_t),
@@ -181,17 +182,30 @@ void display_selftest(void)
 display_rotation_t display_rotation(void)
 {
     return (display_rotation_t){BOARD_LCD_SWAP_XY, BOARD_LCD_MIRROR_X ^ flipped,
-                                BOARD_LCD_MIRROR_Y ^ flipped};
+                                BOARD_LCD_MIRROR_Y ^ flipped ^ mirrored};
 }
 
 void display_set_flipped(bool on)
 {
     flipped = on;
     if (panel)
-        esp_lcd_panel_mirror(panel, BOARD_LCD_MIRROR_X ^ flipped, BOARD_LCD_MIRROR_Y ^ flipped);
+        esp_lcd_panel_mirror(panel, BOARD_LCD_MIRROR_X ^ flipped, BOARD_LCD_MIRROR_Y ^ flipped ^ mirrored);
+}
+
+void display_set_mirrored(bool on)
+{
+    mirrored = on;
+    display_set_flipped(flipped); /* áp lại hướng cho panel */
 }
 
 bool display_flipped(void) { return flipped; }
+bool display_mirrored(void) { return mirrored; }
+
+void display_logical_to_physical(float *x, float *y)
+{
+    if (flipped != mirrored) *x = DISPLAY_W - 1 - *x;
+    if (flipped) *y = DISPLAY_H - 1 - *y;
+}
 
 esp_lcd_panel_io_handle_t display_io(void) { return panel_io; }
 esp_lcd_panel_handle_t display_panel(void) { return panel; }

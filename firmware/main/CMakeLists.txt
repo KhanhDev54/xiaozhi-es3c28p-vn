@@ -1,9 +1,10 @@
 # Phần phụ thuộc board chọn theo CONFIG_HUD_BOARD_* (xem docs/PORTING.md).
 if(CONFIG_HUD_BOARD_CYD_2432S028)
-    set(board_srcs "ui/board_cyd_2432s028.c" "ui/touch_xpt2046.c" "ui/ui_side_buttons.c")
+    set(board_srcs "ui/board_cyd_2432s028.c" "ui/touch_xpt2046.c" "ui/ui_side_buttons.c"
+        "system/speaker_none.c")
     set(board_def BOARD_CYD_2432S028)
 else()
-    set(board_srcs "ui/board_es3c28p.c" "ui/touch_ft6336.c")
+    set(board_srcs "ui/board_es3c28p.c" "ui/touch_ft6336.c" "system/speaker_es8311.c")
     set(board_def BOARD_ES3C28P)
 endif()
 
@@ -37,6 +38,7 @@ idf_component_register(
          "ui/assets/font_dist_30.c"
          "ui/assets/font_dist_34.c"
          "ui/assets/font_dist_40.c"
+         "ui/assets/font_dist_60.c"
          "ui/assets/font_icon_26.c"
          "ui/assets/font_icon_44.c"
          "ui/assets/font_icon_64.c"
@@ -51,6 +53,8 @@ idf_component_register(
          "ble/hlp_ble.c"
          "app/hud_decode.c"
          "app/hud_alerts.c"
+         "app/alert_sound.c"
+         "app/turn_progress.c"
          "app/gps_link.c"
          "app/bg_store.c"
          "app/trip_link.c"
@@ -67,7 +71,7 @@ idf_component_register(
          "hlp/hlp_messages.c"
     INCLUDE_DIRS "." "system" "hlp" "ble" "ui" "app" "net"
     REQUIRES bt driver nvs_flash cjson esp_lcd esp_driver_gpio esp_driver_ledc esp_timer
-             esp_driver_spi esp_driver_i2c esp_wifi esp_http_server esp_http_client esp-tls
+             esp_driver_spi esp_driver_i2c esp_driver_i2s esp_wifi esp_http_server esp_http_client esp-tls
              app_update esp_https_ota esp_app_format mbedtls esp_netif esp_event esp_psram esp_partition esp_rom
 )
 

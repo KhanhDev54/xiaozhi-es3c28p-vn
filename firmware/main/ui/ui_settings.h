@@ -3,7 +3,7 @@
 #include "hud_config.h"
 #include "lvgl.h"
 
-/* Trang Cài đặt — sáu field + calibration + thông tin firmware (§6).
+/* Trang Cài đặt — tám field + calibration + thông tin firmware (§6).
  *
  * Auto-save từng mục khi thao tác kết thúc (slider RELEASED, nút CLICKED),
  * không có draft toàn màn. Một request local outstanding; trong lúc pending

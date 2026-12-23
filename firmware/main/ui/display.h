@@ -35,6 +35,15 @@ display_rotation_t display_rotation(void);
 void display_set_flipped(bool flipped);
 bool display_flipped(void);
 
+/* Lật gương trái-phải để đọc được khi chiếu lên kính lái. Kết hợp được với
+   xoay 180° (kính phản chiếu cần chiều nào thì chọn chiều đó). */
+void display_set_mirrored(bool mirrored);
+bool display_mirrored(void);
+
+/* Đổi toạ độ giữa mặt kính cảm ứng và ảnh đang hiện (xoay + lật gương). Phép
+   đổi tự nghịch đảo nên dùng được cho cả hai chiều. */
+void display_logical_to_physical(float *x, float *y);
+
 /* Handle để esp_lvgl_port gắn LVGL vào panel. Chỉ hợp lệ sau display_init(). */
 esp_lcd_panel_io_handle_t display_io(void);
 esp_lcd_panel_handle_t display_panel(void);
