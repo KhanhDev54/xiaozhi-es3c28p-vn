@@ -35,6 +35,8 @@ class HudBleClient(
 ) {
     companion object {
         val SERVICE: UUID = UUID.fromString("8a7e0001-4d6e-4c48-9a9d-484c504c0001")
+        /** Kênh thống kê chuyến đi của firmware (trip_link.h). */
+        private val TRIP: UUID = UUID.fromString("8a7e0012-4d6e-4c48-9a9d-484c504c0001")
         private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         private const val WANT_MTU = 247
         private const val WATCH_MS = 5_000L
@@ -50,6 +52,10 @@ class HudBleClient(
 
     private var gatt: BluetoothGatt? = null
     private var writeChar: BluetoothGattCharacteristic? = null
+    private var tripChar: BluetoothGattCharacteristic? = null
+    /** Kênh của các mảnh đang gửi. */
+    private var target: BluetoothGattCharacteristic? = null
+    private var pendingTrip: String? = null
     private var mtu = 23
     private var running = false
     private var scanning = false
@@ -133,6 +139,12 @@ class HudBleClient(
         pump()
     }
 
+    fun sendTrip(line: String) = main.post {
+        if (!ready || tripChar == null) return@post
+        pendingTrip = line
+        pump()
+    }
+
     // ---------- Quét ----------
 
     private val scanCallback = object : ScanCallback() {
@@ -208,6 +220,9 @@ class HudBleClient(
         needResync = false
         rxBuffer.setLength(0)
         writeChar = null
+        tripChar = null
+        target = null
+        pendingTrip = null
         writing = false
         chunks.clear()
         pendingState = null
@@ -254,6 +269,7 @@ class HudBleClient(
             val notifyChar = svc.characteristics.firstOrNull {
                 it.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0
             }
+            tripChar = g.services.firstNotNullOfOrNull { it.getCharacteristic(TRIP) }
             if (writeChar == null) {
                 onStatus("Không tìm thấy kênh ghi của HUD")
                 g.disconnect()
@@ -276,7 +292,7 @@ class HudBleClient(
             writing = false
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 chunks.clear()
-                needResync = true
+                if (c.uuid != TRIP) needResync = true
             }
             pump()
         }
@@ -331,12 +347,18 @@ class HudBleClient(
 
     private fun pump() {
         val g = gatt ?: return
-        val c = writeChar ?: return
         if (writing) return
         if (chunks.isEmpty()) {
-            val next = pendingOther.pollFirst() ?: pendingState?.also { pendingState = null } ?: return
-            val bytes = ((if (needResync) "\n" else "") + next).toByteArray(Charsets.UTF_8)
-            needResync = false
+            val next = pendingOther.pollFirst() ?: pendingState?.also { pendingState = null }
+            val bytes = if (next != null) {
+                target = writeChar
+                ((if (needResync) "\n" else "") + next).toByteArray(Charsets.UTF_8).also { needResync = false }
+            } else {
+                val t = pendingTrip ?: return
+                pendingTrip = null
+                target = tripChar
+                byteArrayOf(2) + t.toByteArray(Charsets.UTF_8) // 0x02 = mảnh đầu
+            }
             val size = (mtu - 3).coerceAtLeast(20)
             var i = 0
             while (i < bytes.size) {
@@ -344,6 +366,7 @@ class HudBleClient(
                 i += size
             }
         }
+        val c = target ?: return
         val chunk = chunks.pollFirst() ?: return
         writing = true
         writeStartedAt = now()
@@ -361,7 +384,7 @@ class HudBleClient(
         if (!ok) {
             writing = false
             chunks.clear()
-            needResync = true
+            if (c.uuid != TRIP) needResync = true
             main.postDelayed({ pump() }, 50)
         }
     }

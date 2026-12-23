@@ -21,7 +21,9 @@ import vn.hudbridge.ble.HudBleClient
 import vn.hudbridge.core.HlpEncoder
 import vn.hudbridge.core.DistanceTracker
 import vn.hudbridge.core.HudState
+import vn.hudbridge.core.TripLog
 import vn.hudbridge.ui.MainActivity
+import java.time.LocalDate
 import kotlin.math.roundToInt
 
 /** Dịch vụ chạy nền: giữ kết nối BLE với HUD, đọc GPS, gửi trạng thái 2 lần mỗi giây. */
@@ -32,6 +34,8 @@ class HudService : Service() {
         private const val CHANNEL = "hud"
         private const val TICK_MS = 500L
         private const val PING_MS = 5000L
+        private const val CLOCK_MS = 30 * 60_000L
+        private const val TRIP_MS = 20_000L
 
         @Volatile var running = false
             private set
@@ -54,15 +58,21 @@ class HudService : Service() {
     private var osm: OsmLimitProvider? = null
     private var overTolerance = 3
     private val distance = DistanceTracker()
+    private lateinit var trip: TripLog
+    private var lastTripTick = 0L
+    private var lastTripSend = 0L
+    private var lastClock = 0L
+    private var wasReady = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
+        trip = TripLog(Prefs.tripLog(this))
         ble = HudBleClient(
             this,
             onStatus = { s -> NavBus.bleStatus = s; NavBus.log("BLE: $s") },
-            onLine = { line -> if (!line.contains("\"pong\"")) NavBus.log("HUD gửi: $line") },
+            onLine = { line -> if (!line.contains("\"pong\"") && !line.contains("\"cfg")) NavBus.log("HUD gửi: $line") },
         )
     }
 
@@ -89,6 +99,7 @@ class HudService : Service() {
 
     override fun onDestroy() {
         running = false
+        Prefs.setTripLog(this, trip.save(LocalDate.now()))
         main.removeCallbacks(tick)
         locationManager?.removeUpdates(locationListener)
         wazeMod?.stop()
@@ -193,7 +204,25 @@ class HudService : Service() {
         val state: HudState = vehicle.apply(demo?.next(TICK_MS) ?: withOsm(buildState(now)), Prefs.maxKmh(this, vehicle))
             .copy(overToleranceKmh = overTolerance)
         NavBus.speedKmh = state.speedKmh
+        val today = LocalDate.now()
+        if (demo == null && lastTripTick != 0L && currentSpeedKmh() != null) {
+            trip.add(today, lastFix?.speed ?: 0f, (now - lastTripTick).coerceAtMost(3000) / 1000.0)
+        }
+        lastTripTick = now
+        val tripDue = now - lastTripSend > TRIP_MS
+        if (tripDue) {
+            lastTripSend = now
+            Prefs.setTripLog(this, trip.save(today))
+        }
+        val justConnected = ble.ready && !wasReady
+        wasReady = ble.ready
         if (!ble.ready) return
+        if (justConnected || now - lastClock > CLOCK_MS) {
+            lastClock = now
+            val t = System.currentTimeMillis()
+            ble.sendOther(HlpEncoder.hi(t / 1000, java.util.TimeZone.getDefault().getOffset(t) / 60_000))
+        }
+        if (justConnected || tripDue) ble.sendTrip(trip.message(today))
         if (now - lastPing > PING_MS) {
             lastPing = now
             ble.sendOther(HlpEncoder.ping())

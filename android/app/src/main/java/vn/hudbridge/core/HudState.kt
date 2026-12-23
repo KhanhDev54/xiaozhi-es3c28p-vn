@@ -96,6 +96,10 @@ object HlpEncoder {
         "{\"k\":${a.kind},\"d\":${a.distanceM}" + (a.value?.let { ",\"v\":$it" } ?: "") + "}"
     }
 
+    /** Lời chào kèm giờ thật: HUD không có pin đồng hồ, cần giờ để hiện đồng hồ và tự đổi giao diện ngày/đêm. */
+    fun hi(unixSeconds: Long, tzMinutes: Int): String =
+        "{\"v\":1,\"t\":\"hi\",\"unix\":$unixSeconds,\"tz\":$tzMinutes}\n"
+
     fun ping(): String = "{\"v\":1,\"t\":\"ping\"}\n"
 
     fun truncateCodepoints(text: String, max: Int): String {

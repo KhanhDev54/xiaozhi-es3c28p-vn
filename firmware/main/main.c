@@ -524,7 +524,8 @@ static void tick_cb(lv_timer_t *timer)
     if (xQueueReceive(state_updates, &update, 0) == pdTRUE
         && update.generation == generation && hlp_ble_connected()) {
         last_state_us = update.received_us;
-        if (update.state.nav) last_nav_us = last_state_us;
+        /* Xe đang chạy mà không có tuyến (xe máy, xe đạp đi tự do) thì cũng không tối màn. */
+        if (update.state.nav || update.state.speed > 0) last_nav_us = last_state_us;
         ui_update(&update.state);
     }
 

@@ -58,7 +58,7 @@ static void render(void)
     for (int i = 0; i < SPANS; ++i) {
         if (!have_model) {
             lv_label_set_text(km_label[i], "");
-            lv_label_set_text(detail_label[i], i == 0 ? "Chờ dữ liệu từ Waze" : "");
+            lv_label_set_text(detail_label[i], i == 0 ? "Chờ điện thoại" : "");
             continue;
         }
         fmt_km(buf, sizeof(buf), spans[i]->km);

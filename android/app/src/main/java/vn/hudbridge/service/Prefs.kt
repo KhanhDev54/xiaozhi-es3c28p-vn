@@ -38,6 +38,10 @@ object Prefs {
     fun maxKmh(ctx: Context, v: vn.hudbridge.core.Vehicle) = sp(ctx).getInt("max_${v.key}", 0)
     fun setMaxKmh(ctx: Context, v: vn.hudbridge.core.Vehicle, kmh: Int) = sp(ctx).edit().putInt("max_${v.key}", kmh).apply()
 
+    /** Quãng đường theo ngày (xem TripLog). */
+    fun tripLog(ctx: Context) = sp(ctx).getString("trip_log", "") ?: ""
+    fun setTripLog(ctx: Context, v: String) = sp(ctx).edit().putString("trip_log", v).apply()
+
     /** Mã widget VietMap Live đã gắn (0 = chưa gắn). */
     fun vietmapWidgetId(ctx: Context) = sp(ctx).getInt("vm_widget_id", 0)
     fun setVietmapWidgetId(ctx: Context, v: Int) = sp(ctx).edit().putInt("vm_widget_id", v).apply()
