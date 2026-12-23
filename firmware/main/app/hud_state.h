@@ -141,6 +141,7 @@ typedef struct {
     int speed;      /* spd  — km/h */
     int limit;      /* lim  — km/h, 0 = ẩn biển */
     bool over;
+    bool over_present; /* producer có gửi `over` không (app HUD Bridge luôn gửi) */
     int turn;       /* trn  */
     int turn_next;  /* trn2 */
     int distance;   /* dst  — mét, -1 = không có */

@@ -137,6 +137,7 @@ bool hud_decode_state(const char *line, size_t length, hud_state_t *state)
     state->speed = get_int(root, "spd", 0);
     state->limit = get_int(root, "lim", 0);
     state->over = get_bool(root, "over");
+    state->over_present = cJSON_HasObjectItem(root, "over");
     state->turn = get_int(root, "trn", 0);
     state->turn_next = get_int(root, "trn2", 0);
     state->distance = get_int(root, "dst", -1);

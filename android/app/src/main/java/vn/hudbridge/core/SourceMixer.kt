@@ -9,7 +9,10 @@ package vn.hudbridge.core
  *   mà Waze Mod đang chạy thì lấy từ Waze Mod.
  */
 class SourceMixer(
-    private val navStaleMs: Long = 60_000,
+    // App bản đồ có thể im lặng nhiều phút (kẹt xe, đường cao tốc thẳng). Nguồn thông báo được kết thúc
+    // khi thông báo bị gỡ, nên mốc này chỉ để phòng hờ.
+    private val navStaleMs: Long = 15 * 60_000,
+    private val wazeNavStaleMs: Long = 60_000,
     private val extraStaleMs: Long = 10_000,
 ) {
     private data class Entry(val info: NavInfo, val navigating: Boolean, val at: Long)
@@ -25,7 +28,12 @@ class SourceMixer(
     }
 
     @Synchronized fun activeSources(now: Long): List<String> =
-        entries.filter { (_, e) -> now - e.at < navStaleMs }.keys.toList()
+        entries.filter { (k, e) -> now - e.at < (if (k in EXTRA_SOURCES) extraStaleMs else navStaleMs) }.keys.toList()
+
+    /** Xoá mọi nguồn đọc từ thông báo (khi mất quyền đọc thông báo hoặc đọc lại từ đầu). */
+    @Synchronized fun endNotificationSources() {
+        entries.keys.retainAll(EXTRA_SOURCES.toSet())
+    }
 
     /** Kết quả gộp: [navigating] = có tuyến đang chỉ đường; [at] = mốc cập nhật của nguồn chỉ đường. */
     data class Picked(val info: NavInfo?, val navigating: Boolean, val at: Long)
@@ -36,7 +44,7 @@ class SourceMixer(
         val nav = when {
             waze != null && waze.navigating && now - waze.at < extraStaleMs -> waze
             else -> fresh.filter { (k, e) -> e.navigating && k !in EXTRA_SOURCES }.values.maxByOrNull { it.at }
-                ?: waze?.takeIf { it.navigating }
+                ?: waze?.takeIf { it.navigating && now - it.at < wazeNavStaleMs }
         }
         // Nguồn phụ cho giới hạn tốc độ / cảnh báo: Waze Mod trước, rồi widget VietMap Live, rồi màn hình VietMap Live.
         val extras = EXTRA_SOURCES.mapNotNull { fresh[it] }.filter { now - it.at < extraStaleMs }

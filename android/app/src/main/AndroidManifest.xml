@@ -37,6 +37,10 @@
         <package android:name="com.sygic.aura" />
         <package android:name="com.generalmagic.magicearth" />
         <package android:name="com.huawei.maps.app" />
+        <!-- Thấy mọi app có widget, phòng khi tên gói VietMap Live khác danh sách trên -->
+        <intent>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent>
         <intent>
             <action android:name="com.wazemod.api.action.BIND" />
         </intent>

@@ -53,8 +53,13 @@ class MainActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }.toTypedArray()
 
+    /** Từ chối quyền hiện thông báo thì app vẫn chạy được. */
+    private val requiredPermissions
+        get() = runtimePermissions.filter { it != "android.permission.POST_NOTIFICATIONS" }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingWidgetId = savedInstanceState?.getInt("widget") ?: 0
         val pad = (16 * resources.displayMetrics.density).toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -103,6 +108,28 @@ class MainActivity : Activity() {
             isChecked = Prefs.wazeModEnabled(this@MainActivity)
             setOnCheckedChangeListener { _, v -> Prefs.setWazeModEnabled(this@MainActivity, v) }
         }
+        val maxSpeed = EditText(this).apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER }
+        fun showMax() {
+            val v = Prefs.maxKmh(this, Prefs.vehicle(this))
+            maxSpeed.setText(if (v > 0) v.toString() else "")
+        }
+        val vehicleGroup = android.widget.RadioGroup(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            for (v in vn.hudbridge.core.Vehicle.entries) {
+                addView(android.widget.RadioButton(this@MainActivity).apply { id = v.ordinal + 1; text = v.label })
+            }
+            check(Prefs.vehicle(this@MainActivity).ordinal + 1)
+            setOnCheckedChangeListener { _, id ->
+                vn.hudbridge.core.Vehicle.entries.getOrNull(id - 1)?.let { Prefs.setVehicle(this@MainActivity, it); showMax() }
+            }
+        }
+        showMax()
+        maxSpeed.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) =
+                Prefs.setMaxKmh(this@MainActivity, Prefs.vehicle(this@MainActivity), e?.toString()?.toIntOrNull()?.coerceIn(0, 200) ?: 0)
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
         val vietmapWidget = Button(this).apply {
             text = "Gắn widget Cảnh báo của VietMap Live (khuyên dùng)"
             setOnClickListener { pickVietMapWidget() }
@@ -157,6 +184,10 @@ class MainActivity : Activity() {
         root.addView(demo)
         root.addView(startStop)
         root.addView(status)
+        root.addView(label("Loại xe"))
+        root.addView(vehicleGroup)
+        root.addView(TextView(this).apply { text = "Tốc độ tối đa của mình với loại xe này (km/h, để trống = theo biển báo)" })
+        root.addView(maxSpeed)
         root.addView(label("App bản đồ"))
         root.addView(sources)
         root.addView(acceptAll)
@@ -176,12 +207,20 @@ class MainActivity : Activity() {
         root.addView(label("Nhật ký"))
         root.addView(copy)
         root.addView(log)
-        setContentView(ScrollView(this).apply { addView(root) })
+        // Android 15 vẽ app tràn dưới thanh trạng thái, phải chừa lề.
+        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(root) })
     }
 
     override fun onResume() {
         super.onResume()
+        // Dịch vụ tự bật lúc app ở nền có thể chưa được dùng GPS; mở app thì xin lại.
+        if (HudService.running && hasRuntimePermissions()) runCatching { HudService.start(this, false) }
         main.post(refresh)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("widget", pendingWidgetId)
     }
 
     override fun onPause() {
@@ -203,7 +242,7 @@ class MainActivity : Activity() {
     }
 
     private fun hasRuntimePermissions() =
-        runtimePermissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        requiredPermissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
     private fun render() {
         val listener = hasListenerAccess()
@@ -222,7 +261,7 @@ class MainActivity : Activity() {
         sources.text = buildString {
             appendLine("Đang nhận: ${active.ifEmpty { listOf("chưa có") }.joinToString()}")
             appendLine("Waze Mod: ${NavBus.wazeModStatus}")
-            appendLine("Widget VietMap Live: ${VietMapWidget.status}")
+            appendLine("Widget VietMap Live: ${if (!HudService.running && VietMapWidget.isBound(this@MainActivity)) "đã gắn, đọc khi bấm Bắt đầu" else VietMapWidget.status}")
             appendLine("Đọc VietMap Live (Trợ năng): ${if (vn.hudbridge.service.VietMapReaderService.connected) "đang bật" else "chưa bật"}")
             append("Đã cài: ")
             val installed = NavSources.KNOWN.filter { isInstalled(it.packageName) }.map { it.label }.distinct()

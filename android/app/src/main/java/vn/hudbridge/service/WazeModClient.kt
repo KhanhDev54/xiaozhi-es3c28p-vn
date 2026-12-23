@@ -10,7 +10,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Parcel
-import android.os.RemoteException
 import vn.hudbridge.core.WazeModMapper
 
 /**
@@ -119,7 +118,7 @@ class WazeModClient(private val context: Context) {
             status("đang nhận dữ liệu (giới hạn tốc độ, camera)")
         } catch (_: SecurityException) {
             status("cần cấp quyền: bấm \"Cấp quyền Waze Mod\" trong app")
-        } catch (e: RemoteException) {
+        } catch (e: Exception) {
             status("đăng ký lỗi: ${e.message}")
         }
     }

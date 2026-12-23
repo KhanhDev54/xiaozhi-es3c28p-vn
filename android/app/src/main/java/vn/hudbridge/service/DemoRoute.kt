@@ -5,7 +5,7 @@ import vn.hudbridge.core.HudState
 import vn.hudbridge.core.Turn
 
 /** Chuyến đi giả để thử HUD mà không cần mở Google Maps hay chạy xe. */
-class DemoRoute {
+class DemoRoute(private val speedKmh: Int = 42) {
     private data class Leg(val turn: Turn, val street: String, val lengthM: Int, val exit: Int? = null, val camera: Boolean = false)
 
     private val legs = listOf(
@@ -19,7 +19,6 @@ class DemoRoute {
         Leg(Turn.ARRIVE, "Điểm đến", 150),
     )
     private val totalM = legs.sumOf { it.lengthM }
-    private val speedKmh = 42
     private var travelled = 0.0
 
     fun next(dtMs: Long): HudState {

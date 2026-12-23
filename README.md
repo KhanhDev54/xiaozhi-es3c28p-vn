@@ -52,6 +52,19 @@ nguyên văn thông báo để bổ sung cách đọc.
 Android 13 trở lên chặn quyền "đọc thông báo" và "Trợ năng" với app cài từ file APK: nếu nút bật bị mờ,
 vào **Cài đặt › Ứng dụng › HUD Bridge › ⋮ › Cho phép cài đặt bị hạn chế**, rồi bật lại.
 
+**Loại xe:** chọn **Ô tô**, **Xe máy** hoặc **Xe đạp** trong app, đổi được cả khi đang chạy.
+
+| | Ô tô | Xe máy | Xe đạp |
+|---|---|---|---|
+| Chỉ đường, tốc độ | có | có | có |
+| Giới hạn tốc độ từ bản đồ | có | có | ẩn |
+| Camera, chốt | có | có | ẩn |
+| Thu phí, lối ra cao tốc | có | ẩn | ẩn |
+| Ngập, công trình, ổ gà… | có | có | có |
+
+Giới hạn từ app bản đồ thường là giới hạn cho ô tô, app không tự đổi sang luật riêng của xe máy. Muốn chặt hơn thì
+điền **Tốc độ tối đa của mình**: HUD dùng số nhỏ hơn giữa số này và biển báo.
+
 Dùng VietMap Live để có giới hạn tốc độ / camera, có hai cách (có thể bật cả hai):
 
 1. **Gắn widget (khuyên dùng):** bấm **Gắn widget Cảnh báo của VietMap Live**, chọn widget "Cảnh báo" và

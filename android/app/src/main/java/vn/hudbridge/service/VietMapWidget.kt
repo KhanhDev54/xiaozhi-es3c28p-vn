@@ -37,6 +37,9 @@ object VietMapWidget {
     private val names = HashMap<Int, String>()
     private var lastSummary = ""
     private var lastDump = 0L
+    /** Lần cuối VietMap thật sự cập nhật widget. */
+    private var lastPush = 0L
+    private const val STALE_MS = 10_000L
 
     @Volatile var status: String = "Chưa gắn"
         private set
@@ -49,6 +52,7 @@ object VietMapWidget {
     private class HostView(ctx: Context) : AppWidgetHostView(ctx) {
         override fun updateAppWidget(remoteViews: RemoteViews?) {
             super.updateAppWidget(remoteViews)
+            lastPush = SystemClock.elapsedRealtime()
             main.removeCallbacks(pollNow)
             main.post(pollNow)
         }
@@ -124,6 +128,8 @@ object VietMapWidget {
         }
         Prefs.setVietmapWidgetId(ctx, id)
         view = null
+        names.clear()
+        status = "Đã gắn, đọc khi bấm Bắt đầu"
     }
 
     private val pollNow = Runnable { read() }
@@ -151,7 +157,19 @@ object VietMapWidget {
             }
             return
         }
-        if (info.limitKmh != null || info.alerts.isNotEmpty()) {
+        // VietMap tắt thì widget vẫn giữ số cũ: xe đang chạy mà widget không được cập nhật thì bỏ số đó.
+        val moving = (info.speedKmh ?: 0) > 0 || (NavBus.speedKmh ?: 0) > 5
+        if (moving && now - lastPush > STALE_MS) {
+            NavBus.end(SourceMixer.VIETMAP_WIDGET)
+            if (lastSummary != "stale") {
+                lastSummary = "stale"
+                NavBus.log("Widget VietMap: ngừng cập nhật, bỏ số cũ (VietMap Live còn chạy không?)")
+            }
+            return
+        }
+        if (info.limitKmh == null && info.alerts.isEmpty()) {
+            NavBus.end(SourceMixer.VIETMAP_WIDGET)
+        } else {
             NavBus.update(SourceMixer.VIETMAP_WIDGET, info, navigating = false)
         }
         val summary = "giới hạn=${info.limitKmh} tốc độ=${info.speedKmh} cảnh báo=" +
@@ -192,7 +210,8 @@ object VietMapWidget {
         return true
     }
 
-    private val iconCache = HashMap<Any, String>()
+    // Mỗi lần VietMap cập nhật là một Drawable mới; khoá yếu để không giữ lại mãi.
+    private val iconCache = java.util.WeakHashMap<Any, String>()
 
     /** Dấu vân tay nhỏ của biểu tượng cảnh báo (8×8, đen trắng), để học dần biểu tượng nào là loại cảnh báo nào. */
     private fun iconKey(iv: ImageView): String? {

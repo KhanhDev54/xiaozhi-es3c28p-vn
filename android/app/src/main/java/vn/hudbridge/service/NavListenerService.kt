@@ -30,8 +30,20 @@ class NavListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         NavBus.log("Đã được cấp quyền đọc thông báo")
-        activeNotifications?.filter { accepts(it) }?.forEach { handle(it) }
+        navKeys.clear()
+        NavBus.mixer.endNotificationSources()
+        runCatching { activeNotifications }.getOrNull()?.filter { accepts(it) }?.forEach { handle(it) }
     }
+
+    override fun onListenerDisconnected() {
+        navKeys.clear()
+        NavBus.mixer.endNotificationSources()
+        NavBus.log("Mất quyền đọc thông báo, đang xin kết nối lại")
+        runCatching { requestRebind(android.content.ComponentName(this, NavListenerService::class.java)) }
+    }
+
+    /** Gói → khoá của thông báo đang chỉ đường; một app có thể có thêm thông báo khác (chia sẻ vị trí, đang chạy…). */
+    private val navKeys = HashMap<String, String>()
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (accepts(sbn)) handle(sbn)
@@ -39,10 +51,8 @@ class NavListenerService : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (!accepts(sbn)) return
-        val stillActive = runCatching {
-            activeNotifications?.any { it.packageName == sbn.packageName && accepts(it) } == true
-        }.getOrDefault(false)
-        if (!stillActive) {
+        if (navKeys[sbn.packageName] == sbn.key) {
+            navKeys.remove(sbn.packageName)
             NavBus.end(sbn.packageName)
             NavBus.log("${NavSources.label(sbn.packageName)} kết thúc dẫn đường")
         }
@@ -88,13 +98,22 @@ class NavListenerService : NotificationListenerService() {
             val source = NavSources.label(sbn.packageName)
             var info = NavTextParser.parse(title, text, sub).copy(source = source)
             var turnSource = "chữ"
-            if (info.turn == Turn.NONE && !info.rerouting && icon != null) {
+            // Chỉ đoán hướng từ hình khi có khoảng cách: biểu tượng của thông báo khác không phải mũi tên rẽ.
+            if (info.turn == Turn.NONE && info.distanceM != null && !info.rerouting && icon != null) {
                 info = info.copy(turn = classifyIcon(icon))
                 turnSource = "hình mũi tên"
             }
             // Thông báo không có chữ chỉ đường nào (vd "Waze đang chạy") thì không coi là đang dẫn đường.
             val navigating = info.turn != Turn.NONE || info.distanceM != null || info.rerouting
-            NavBus.update(sbn.packageName, info, navigating)
+            val navKey = navKeys[sbn.packageName]
+            if (navigating) {
+                navKeys[sbn.packageName] = sbn.key
+                NavBus.update(sbn.packageName, info, true)
+            } else if (navKey == null || navKey == sbn.key) {
+                // Thông báo phụ của cùng app không được ghi đè chỉ đường đang có.
+                navKeys.remove(sbn.packageName)
+                NavBus.update(sbn.packageName, info, false)
+            }
             if (navigating) maybeAutoStart()
 
             NavBus.lastRawNotification = buildString {
@@ -146,7 +165,9 @@ class NavListenerService : NotificationListenerService() {
 
     private fun classifyIcon(bmp: Bitmap): Turn {
         val size = 48
-        val scaled = Bitmap.createScaledBitmap(bmp, size, size, true)
+        // Bitmap HARDWARE không cho đọc điểm ảnh.
+        val soft = if (bmp.config == Bitmap.Config.HARDWARE) bmp.copy(Bitmap.Config.ARGB_8888, false) ?: return Turn.NONE else bmp
+        val scaled = Bitmap.createScaledBitmap(soft, size, size, true)
         val px = IntArray(size * size)
         scaled.getPixels(px, 0, size, 0, 0, size, size)
         val opaque = BooleanArray(px.size) { (px[it] ushr 24) > 100 }

@@ -1512,8 +1512,10 @@ void ui_update(const hud_state_t *s)
        (Waze mặc định +5 km/h), nên chạy 61 ở đường 60 vẫn là `over=0`. Trên
        HUD thì nên đỏ ngay khi qua vạch: người lái cần biết mình đang quá tốc
        độ, chứ không phải biết khi nào Waze quyết định kêu. Vẫn tôn trọng
-       `over` để không bỏ sót trường hợp producer bật nó vì lý do khác. */
-    bool over_limit = s->over || (s->limit > 0 && s->speed > s->limit);
+       `over` để không bỏ sót trường hợp producer bật nó vì lý do khác.
+       App HUD Bridge luôn gửi `over` theo ngưỡng người dùng tự đặt → theo nó. */
+    bool over_limit = s->over
+        || (!s->over_present && s->limit > 0 && s->speed > s->limit);
     lv_color_t speed_color = over_limit ? p->speed_over : p->speed;
     lv_obj_set_style_text_color(ui.speed, speed_color, 0);
     if (cfg_layout == UI_LAYOUT_WAZE)

@@ -37,6 +37,12 @@ class HudBleClient(
         val SERVICE: UUID = UUID.fromString("8a7e0001-4d6e-4c48-9a9d-484c504c0001")
         private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         private const val WANT_MTU = 247
+        private const val WATCH_MS = 5_000L
+        private const val WRITE_TIMEOUT_MS = 8_000L
+        private const val SETUP_TIMEOUT_MS = 40_000L
+        /** Android lặng lẽ hạ cấp lần quét kéo dài 30 phút, nên phải quét lại trước mốc đó. */
+        private const val RESCAN_MS = 10 * 60_000L
+        private const val FAST_SCAN_MS = 2 * 60_000L
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -47,6 +53,43 @@ class HudBleClient(
     private var mtu = 23
     private var running = false
     private var scanning = false
+    private var scanStartedAt = 0L
+    private var searchingSince = 0L
+    private var connectStartedAt = 0L
+    private var writeStartedAt = 0L
+    /** Frame trước bị đứt giữa chừng: gửi "\n" để HUD bỏ phần dở. */
+    private var needResync = false
+
+    private fun now() = android.os.SystemClock.elapsedRealtime()
+
+    /** Tắt Bluetooth hoặc kẹt lệnh ghi thường không có callback nào, nên phải tự kiểm tra. */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (!running) return
+            val t = now()
+            val btOff = adapter?.isEnabled != true
+            if (gatt != null) {
+                if (btOff || (writing && t - writeStartedAt > WRITE_TIMEOUT_MS) ||
+                    (!ready && t - connectStartedAt > SETUP_TIMEOUT_MS)
+                ) dropLink()
+            } else if (scanning && (btOff || t - scanStartedAt > RESCAN_MS ||
+                    (scanStartedAt - searchingSince < FAST_SCAN_MS && t - searchingSince > FAST_SCAN_MS))
+            ) {
+                stopScan()
+                startScan()
+            }
+            main.postDelayed(this, WATCH_MS)
+        }
+    }
+
+    private fun dropLink() {
+        runCatching { gatt?.disconnect() }
+        runCatching { gatt?.close() }
+        gatt = null
+        resetLink()
+        onStatus("Mất kết nối HUD, đang tìm lại…")
+        retryLater(2000)
+    }
 
     @Volatile var ready = false
         private set
@@ -60,15 +103,17 @@ class HudBleClient(
     fun start() {
         if (running) return
         running = true
+        searchingSince = now()
         startScan()
+        main.postDelayed(watchdog, WATCH_MS)
     }
 
     fun stop() {
         running = false
         stopScan()
         main.removeCallbacksAndMessages(null)
-        gatt?.disconnect()
-        gatt?.close()
+        runCatching { gatt?.disconnect() }
+        runCatching { gatt?.close() }
         gatt = null
         resetLink()
         onStatus("Đã dừng")
@@ -83,6 +128,7 @@ class HudBleClient(
 
     fun sendOther(line: String) = main.post {
         if (!ready) return@post
+        if (pendingOther.size >= 4) pendingOther.pollFirst()
         pendingOther.addLast(line)
         pump()
     }
@@ -116,9 +162,19 @@ class HudBleClient(
         }
         val scanner = adapter.bluetoothLeScanner ?: run { retryLater(3000); return }
         val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE)).build()
-        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+        val settings = ScanSettings.Builder().setScanMode(
+            // Tìm nhanh 2 phút đầu, sau đó quét thưa hơn cho đỡ tốn pin.
+            if (now() - searchingSince < FAST_SCAN_MS) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_BALANCED,
+        ).build()
+        try {
+            scanner.startScan(listOf(filter), settings, scanCallback)
+        } catch (e: Exception) {
+            onStatus("Không quét được BLE (${e.javaClass.simpleName}); kiểm tra quyền Bluetooth")
+            retryLater(10_000)
+            return
+        }
         scanning = true
-        scanner.startScan(listOf(filter), settings, scanCallback)
+        scanStartedAt = now()
         onStatus("Đang tìm HUD…")
     }
 
@@ -136,12 +192,21 @@ class HudBleClient(
     // ---------- Kết nối ----------
 
     private fun connect(device: BluetoothDevice) {
-        onStatus("Đang kết nối ${device.name ?: device.address}…")
-        gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        connectStartedAt = now()
+        gatt = try {
+            onStatus("Đang kết nối ${device.name ?: device.address}…")
+            device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        } catch (e: SecurityException) {
+            null
+        }
+        if (gatt == null) retryLater(5000)
     }
 
     private fun resetLink() {
         ready = false
+        searchingSince = now()
+        needResync = false
+        rxBuffer.setLength(0)
         writeChar = null
         writing = false
         chunks.clear()
@@ -152,13 +217,17 @@ class HudBleClient(
 
     private val gattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) = post {
+            if (g !== gatt) { // callback muộn của kết nối cũ
+                if (newState == BluetoothProfile.STATE_DISCONNECTED) g.close()
+                return@post
+            }
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 onStatus("Đã kết nối, đang thiết lập…")
                 g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
                 if (!g.requestMtu(WANT_MTU)) g.discoverServices()
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 g.close()
-                if (gatt == g) gatt = null
+                gatt = null
                 resetLink()
                 onStatus("Mất kết nối HUD, đang tìm lại…")
                 retryLater(2000)
@@ -166,11 +235,13 @@ class HudBleClient(
         }
 
         override fun onMtuChanged(g: BluetoothGatt, newMtu: Int, status: Int) = post {
+            if (g !== gatt) return@post
             if (status == BluetoothGatt.GATT_SUCCESS) mtu = newMtu
             g.discoverServices()
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) = post {
+            if (g !== gatt) return@post
             val svc = g.getService(SERVICE)
             if (svc == null) {
                 onStatus("Thiết bị không có dịch vụ HLP")
@@ -196,12 +267,17 @@ class HudBleClient(
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) = post {
+            if (g !== gatt) return@post
             markReady()
         }
 
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) = post {
+            if (g !== gatt) return@post
             writing = false
-            if (status != BluetoothGatt.GATT_SUCCESS) chunks.clear()
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                chunks.clear()
+                needResync = true
+            }
             pump()
         }
 
@@ -259,7 +335,8 @@ class HudBleClient(
         if (writing) return
         if (chunks.isEmpty()) {
             val next = pendingOther.pollFirst() ?: pendingState?.also { pendingState = null } ?: return
-            val bytes = next.toByteArray(Charsets.UTF_8)
+            val bytes = ((if (needResync) "\n" else "") + next).toByteArray(Charsets.UTF_8)
+            needResync = false
             val size = (mtu - 3).coerceAtLeast(20)
             var i = 0
             while (i < bytes.size) {
@@ -269,6 +346,7 @@ class HudBleClient(
         }
         val chunk = chunks.pollFirst() ?: return
         writing = true
+        writeStartedAt = now()
         val type = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
         val ok = if (Build.VERSION.SDK_INT >= 33) {
             g.writeCharacteristic(c, chunk, type) == BluetoothGatt.GATT_SUCCESS
@@ -283,6 +361,7 @@ class HudBleClient(
         if (!ok) {
             writing = false
             chunks.clear()
+            needResync = true
             main.postDelayed({ pump() }, 50)
         }
     }

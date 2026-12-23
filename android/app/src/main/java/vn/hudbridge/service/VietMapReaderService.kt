@@ -33,7 +33,7 @@ class VietMapReaderService : AccessibilityService() {
 
     private val periodic = object : Runnable {
         override fun run() {
-            scan()
+            if (HudService.running) scan() // không quét khi HUD không chạy, đỡ tốn pin
             main.postDelayed(this, SCAN_MS)
         }
     }
@@ -46,7 +46,7 @@ class VietMapReaderService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
-        if (pkg in VIETMAP_PACKAGES && SystemClock.elapsedRealtime() - lastScan > 300) scan()
+        if (HudService.running && pkg in VIETMAP_PACKAGES && SystemClock.elapsedRealtime() - lastScan > 300) scan()
     }
 
     override fun onInterrupt() {}

@@ -35,9 +35,9 @@ data class NavInfo(
 object NavTextParser {
 
     fun parse(title: String?, text: String?, subText: String?): NavInfo {
-        val t = title?.trim().orEmpty()
-        val x = text?.trim().orEmpty()
-        val sub = subText?.trim().orEmpty()
+        val t = clean(title)
+        val x = clean(text)
+        val sub = clean(subText)
 
         val distance = parseDistanceM(t) ?: parseLeadingDistanceM(x)
         // Có máy để câu chỉ dẫn ở title và khoảng cách ở text: chọn câu dài hơn làm chỉ dẫn.
@@ -61,6 +61,11 @@ object NavTextParser {
         )
     }
 
+    /** App bản đồ hay dùng dấu cách không ngắt giữa số và đơn vị ("200\u00A0m") và ký tự hướng chữ ẩn. */
+    private fun clean(s: String?): String =
+        s?.replace(Regex("[\\u00A0\\u202F\\u2007\\u2009]"), " ")
+            ?.replace(Regex("[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069]"), "")?.trim().orEmpty()
+
     // ---------- Khoảng cách ----------
 
     private val DISTANCE = Regex(
@@ -80,7 +85,9 @@ object NavTextParser {
     }
 
     private fun toMeters(number: String, unit: String): Int? {
-        val n = number.replace(',', '.').toDoubleOrNull() ?: return null
+        // "1.200 m" là 1200 mét (dấu phân cách hàng nghìn), không phải 1,2 mét.
+        val thousands = unit.lowercase(Locale.ROOT) in setOf("m", "ft", "yd") && Regex("""\d{1,3}[.,]\d{3}""").matches(number)
+        val n = (if (thousands) number.filter { it.isDigit() } else number.replace(',', '.')).toDoubleOrNull() ?: return null
         val meters = when (unit.lowercase(Locale.ROOT)) {
             "km" -> n * 1000
             "m" -> n
@@ -114,6 +121,17 @@ object NavTextParser {
     }
 
     fun parseTurn(instruction: String): Turn {
+        // Đọc phần trước tên đường trước, để tên như "Phà Đen", "Vòng Xoay…" không bị hiểu thành hướng rẽ.
+        val lower = instruction.lowercase(Locale.ROOT)
+        val cut = listOf(" vào ", " onto ").map { lower.indexOf(it) }.filter { it > 0 }.minOrNull()
+        if (cut != null) {
+            val head = turnOf(instruction.substring(0, cut))
+            if (head != Turn.NONE && head != Turn.CONTINUE) return head
+        }
+        return turnOf(instruction)
+    }
+
+    private fun turnOf(instruction: String): Turn {
         // Bỏ phần "về phía …" vì tên điểm đến có thể chứa chữ như "Exit 5", "Phải".
         val f = fold(cutDestination(instruction))
         if (f.isBlank()) return Turn.NONE

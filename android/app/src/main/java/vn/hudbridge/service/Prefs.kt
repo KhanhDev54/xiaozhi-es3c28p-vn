@@ -31,6 +31,13 @@ object Prefs {
     fun autoStart(ctx: Context) = sp(ctx).getBoolean("auto_start", true)
     fun setAutoStart(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("auto_start", v).apply()
 
+    fun vehicle(ctx: Context) = vn.hudbridge.core.Vehicle.of(sp(ctx).getString("vehicle", null))
+    fun setVehicle(ctx: Context, v: vn.hudbridge.core.Vehicle) = sp(ctx).edit().putString("vehicle", v.key).apply()
+
+    /** Tốc độ tối đa người dùng tự đặt cho từng loại xe (0 = không đặt). */
+    fun maxKmh(ctx: Context, v: vn.hudbridge.core.Vehicle) = sp(ctx).getInt("max_${v.key}", 0)
+    fun setMaxKmh(ctx: Context, v: vn.hudbridge.core.Vehicle, kmh: Int) = sp(ctx).edit().putInt("max_${v.key}", kmh).apply()
+
     /** Mã widget VietMap Live đã gắn (0 = chưa gắn). */
     fun vietmapWidgetId(ctx: Context) = sp(ctx).getInt("vm_widget_id", 0)
     fun setVietmapWidgetId(ctx: Context, v: Int) = sp(ctx).edit().putInt("vm_widget_id", v).apply()

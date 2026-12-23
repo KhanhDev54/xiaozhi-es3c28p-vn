@@ -19,6 +19,7 @@ import android.os.Looper
 import android.os.SystemClock
 import vn.hudbridge.ble.HudBleClient
 import vn.hudbridge.core.HlpEncoder
+import vn.hudbridge.core.DistanceTracker
 import vn.hudbridge.core.HudState
 import vn.hudbridge.ui.MainActivity
 import kotlin.math.roundToInt
@@ -52,6 +53,7 @@ class HudService : Service() {
     private var wazeMod: WazeModClient? = null
     private var osm: OsmLimitProvider? = null
     private var overTolerance = 3
+    private val distance = DistanceTracker()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -65,9 +67,13 @@ class HudService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startAsForeground()
-        demo = if (intent?.getBooleanExtra(EXTRA_DEMO, false) == true) DemoRoute() else null
+        if (!startAsForeground()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        // Gọi lại khi đang chạy chỉ để xin lại quyền GPS chạy nền, không đổi chế độ mô phỏng.
         if (!running) {
+            demo = if (intent?.getBooleanExtra(EXTRA_DEMO, false) == true) DemoRoute(Prefs.vehicle(this).demoSpeedKmh) else null
             running = true
             ble.start()
             startGps()
@@ -97,7 +103,11 @@ class HudService : Service() {
         super.onDestroy()
     }
 
-    private fun startAsForeground() {
+    /**
+     * Android 14+ ném lỗi nếu khai báo kiểu "location" khi app đang ở nền (tự bật lúc có dẫn đường, hoặc hệ
+     * thống khởi động lại dịch vụ). Khi đó chạy với kiểu "connectedDevice"; GPS có lại khi mở app.
+     */
+    private fun startAsForeground(): Boolean {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "HUD", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(
@@ -111,20 +121,36 @@ class HudService : Service() {
             .setOngoing(true)
             .build()
         if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(
-                1, n,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
-            )
+            val device = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            try {
+                startForeground(1, n, device or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            } catch (e: Exception) {
+                NavBus.log("GPS chưa chạy nền được (${e.javaClass.simpleName}); mở app HUD Bridge một lần để có tốc độ")
+                try {
+                    startForeground(1, n, device)
+                } catch (e2: Exception) {
+                    NavBus.log("Không chạy nền được (${e2.javaClass.simpleName}); mở app và bấm Bắt đầu")
+                    return false
+                }
+            }
         } else {
             startForeground(1, n)
         }
+        return true
     }
 
     // ---------- GPS ----------
 
-    private val locationListener = LocationListener { loc ->
-        lastFix = loc
-        osm?.onLocation(loc)
+    // Phải cài đủ các hàm: Android 10 trở xuống không có bản mặc định, tắt GPS giữa chừng sẽ làm app văng.
+    private val locationListener = object : LocationListener {
+        override fun onLocationChanged(loc: Location) {
+            lastFix = loc
+            osm?.onLocation(loc)
+        }
+        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderDisabled(provider: String) = NavBus.log("GPS đang tắt")
+        @Deprecated("API < 29")
+        override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
     }
 
     @SuppressLint("MissingPermission")
@@ -143,7 +169,8 @@ class HudService : Service() {
         val f = lastFix ?: return null
         val ageMs = (SystemClock.elapsedRealtimeNanos() - f.elapsedRealtimeNanos) / 1_000_000
         if (ageMs > 3000 || !f.hasSpeed()) return null
-        return (f.speed * 3.6f).roundToInt()
+        // GPS hay trôi 1 km/h khi đứng yên.
+        return if (f.speed < 0.5f) 0 else (f.speed * 3.6f).roundToInt()
     }
 
     // ---------- Vòng gửi ----------
@@ -162,14 +189,16 @@ class HudService : Service() {
 
     private fun sendOnce() {
         val now = SystemClock.elapsedRealtime()
-        val state: HudState = (demo?.next(TICK_MS) ?: withOsm(buildState(now))).copy(overToleranceKmh = overTolerance)
+        val vehicle = Prefs.vehicle(this)
+        val state: HudState = vehicle.apply(demo?.next(TICK_MS) ?: withOsm(buildState(now)), Prefs.maxKmh(this, vehicle))
+            .copy(overToleranceKmh = overTolerance)
         NavBus.speedKmh = state.speedKmh
         if (!ble.ready) return
         if (now - lastPing > PING_MS) {
             lastPing = now
             ble.sendOther(HlpEncoder.ping())
         }
-        val line = HlpEncoder.state(state, System.currentTimeMillis())
+        val line = HlpEncoder.state(state, now) // ts là uptime ms (32 bit), không phải giờ hệ thống
         NavBus.lastSentLine = line.trim()
         ble.sendState(line)
     }
@@ -196,12 +225,7 @@ class HudService : Service() {
 
         // App bản đồ chỉ cập nhật thông báo vài giây một lần; giữa hai lần thì
         // trừ dần khoảng cách theo tốc độ GPS để số trên HUD chạy mượt hơn.
-        var dst = info.distanceM
-        val f = lastFix
-        if (dst != null && f != null && f.hasSpeed() && currentSpeedKmh() != null) {
-            val dt = (now - picked.at) / 1000.0
-            dst = (dst - f.speed * dt).roundToInt().coerceAtLeast(0)
-        }
+        val dst = distance.next(info.distanceM, picked.at, now, if (currentSpeedKmh() != null) lastFix?.speed else null)
         return HudState(
             nav = true,
             speedKmh = speed,
