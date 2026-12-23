@@ -33,7 +33,8 @@ KenDev HUD dùng cả ba cách đầu: firmware nói HLP/1 (Waze tweak/Waze Mod 
 | Chế độ mô phỏng đi qua mọi kiểu rẽ | RideLink ("demo navigation through every turn type"), wazehud `fake_esp32.py --demo` | ✅ có cả trên app và công cụ PC |
 | Trạng thái rõ ràng: chưa kết nối / không có tuyến / đang tính lại | pigro141, tunghuynh/ESP32S3-HUB-Sygic | ✅ firmware wazehud đã có; app gửi `nav=0` và câu "đang tính lại" |
 | OTA qua Wi-Fi, file full/ota tách riêng, xoay màn 180° | wazehud, ShindouAris, quangdo92 | ✅ có trong firmware nền |
-| Lật gương để chiếu lên kính lái | duyhpe/waze_hud_esp32s3, ShindouAris, WARMW00D (`HUD_LCD_MIRROR_X`) | ➖ firmware nền chưa có, nên làm tiếp |
+| Lật gương để chiếu lên kính lái | duyhpe/waze_hud_esp32s3, ShindouAris, WARMW00D (`HUD_LCD_MIRROR_X`) | ✅ Cài đặt › Lật gương, đổi luôn toạ độ cảm ứng |
+| Thanh tiến độ tới chỗ rẽ, âm khi gặp camera | WARMW00D v31 | ✅ `turn_progress.c`, `alert_sound.c`, loa ES8311 của mạch |
 
 ## 3. Ý hay, chưa làm (đề xuất bước sau)
 
@@ -47,7 +48,7 @@ KenDev HUD dùng cả ba cách đầu: firmware nói HLP/1 (Waze tweak/Waze Mod 
    giới hạn tốc độ, mã rẽ, chuỗi khoảng cách). Sygic iOS nối thẳng vào HUD, có giới hạn tốc độ. Chưa rõ Sygic
    Android có menu này không.
 4. **Tương thích app Chronos** (fbiego/ChronosESP32; chronos-navio dùng thư viện này, MIT — giấy phép thư viện cần kiểm lại): người dùng chỉ cần cài Chronos, không cần HUD Bridge.
-5. **Mũi tên động, thanh tiến độ tới chỗ rẽ, tiếng bíp khi gặp camera** (WARMW00D v31).
+5. **Mũi tên động** (WARMW00D v31).
 6. **Chụp màn hình VietMap / bản đồ rồi vẽ lại lên HUD** (MediaProjection): hiện đúng hình bong bóng hoặc một
    vùng bản đồ. Cần kênh ảnh trong firmware (như mục 1) và người dùng phải đồng ý chia sẻ màn hình mỗi lần.
    Bộ dữ liệu camera/biển báo VN đóng gói sẵn như [DangLamTung/navbridge](https://github.com/DangLamTung/navbridge)

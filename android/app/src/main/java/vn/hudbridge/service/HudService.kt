@@ -20,6 +20,7 @@ import android.os.SystemClock
 import vn.hudbridge.ble.HudBleClient
 import vn.hudbridge.core.HlpEncoder
 import vn.hudbridge.core.DistanceTracker
+import vn.hudbridge.core.HudConfig
 import vn.hudbridge.core.HudState
 import vn.hudbridge.core.TripLog
 import vn.hudbridge.ui.MainActivity
@@ -56,7 +57,7 @@ class HudService : Service() {
     private var demo: DemoRoute? = null
     private var wazeMod: WazeModClient? = null
     private var osm: OsmLimitProvider? = null
-    private var overTolerance = 3
+    private lateinit var config: HudConfig
     private val distance = DistanceTracker()
     private lateinit var trip: TripLog
     private var lastTripTick = 0L
@@ -72,8 +73,10 @@ class HudService : Service() {
         ble = HudBleClient(
             this,
             onStatus = { s -> NavBus.bleStatus = s; NavBus.log("BLE: $s") },
-            onLine = { line -> if (!line.contains("\"pong\"") && !line.contains("\"cfg")) NavBus.log("HUD gửi: $line") },
+            onLine = { line -> if (!config.onLine(line) && !line.contains("\"pong\"")) NavBus.log("HUD gửi: $line") },
         )
+        config = HudConfig(send = { ble.sendConfig(it) }, requestRefresh = ::sayHi)
+        NavBus.hudConfig = config
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -90,7 +93,6 @@ class HudService : Service() {
             if (Prefs.wazeModEnabled(this)) wazeMod = WazeModClient(this).also { it.start() }
             if (Prefs.osmLimits(this)) osm = OsmLimitProvider()
             VietMapWidget.start(this)
-            overTolerance = Prefs.overspeedToleranceKmh(this)
             main.post(tick)
             NavBus.log(if (demo != null) "Bắt đầu (chế độ mô phỏng)" else "Bắt đầu")
         }
@@ -108,6 +110,9 @@ class HudService : Service() {
         osm?.shutdown()
         osm = null
         ble.stop()
+        NavBus.hudConfig = null
+        NavBus.hudReady = false
+        NavBus.lastState = null
         NavBus.speedKmh = null
         NavBus.bleStatus = "Chưa chạy"
         NavBus.log("Đã dừng")
@@ -202,8 +207,9 @@ class HudService : Service() {
         val now = SystemClock.elapsedRealtime()
         val vehicle = Prefs.vehicle(this)
         val state: HudState = vehicle.apply(demo?.next(TICK_MS) ?: withOsm(buildState(now)), Prefs.maxKmh(this, vehicle))
-            .copy(overToleranceKmh = overTolerance)
+            .copy(overToleranceKmh = Prefs.overspeedToleranceKmh(this))
         NavBus.speedKmh = state.speedKmh
+        NavBus.lastState = state
         val today = LocalDate.now()
         if (demo == null && lastTripTick != 0L && currentSpeedKmh() != null) {
             trip.add(today, lastFix?.speed ?: 0f, (now - lastTripTick).coerceAtMost(3000) / 1000.0)
@@ -216,12 +222,16 @@ class HudService : Service() {
         }
         val justConnected = ble.ready && !wasReady
         wasReady = ble.ready
-        if (!ble.ready) return
+        NavBus.hudReady = ble.ready
+        if (!ble.ready) {
+            config.reset()
+            return
+        }
         if (justConnected || now - lastClock > CLOCK_MS) {
             lastClock = now
-            val t = System.currentTimeMillis()
-            ble.sendOther(HlpEncoder.hi(t / 1000, java.util.TimeZone.getDefault().getOffset(t) / 60_000))
+            sayHi()
         }
+        applyWantedLayout()
         if (justConnected || tripDue) ble.sendTrip(trip.message(today))
         if (now - lastPing > PING_MS) {
             lastPing = now
@@ -230,6 +240,20 @@ class HudService : Service() {
         val line = HlpEncoder.state(state, now) // ts là uptime ms (32 bit), không phải giờ hệ thống
         NavBus.lastSentLine = line.trim()
         ble.sendState(line)
+    }
+
+    /** Gửi giờ cho HUD; HUD đáp lại bằng danh sách cài đặt hiện có. */
+    private fun sayHi() {
+        val t = System.currentTimeMillis()
+        ble.sendOther(HlpEncoder.hi(t / 1000, java.util.TimeZone.getDefault().getOffset(t) / 60_000))
+    }
+
+    /** Đổi bố cục theo loại xe người dùng vừa chọn, một lần; sau đó họ vẫn tự đổi lại được. */
+    private fun applyWantedLayout() {
+        val wanted = Prefs.wantedLayout(this) ?: return
+        if (config.settings.isEmpty() || config.saving) return
+        config.change("layout", wanted) // firmware cũ không có bố cục này thì thôi
+        Prefs.setWantedLayout(this, null)
     }
 
     /** Bổ sung giới hạn tốc độ / camera từ OSM khi nguồn dẫn đường không có. */

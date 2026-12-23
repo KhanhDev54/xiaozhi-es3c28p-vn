@@ -38,6 +38,10 @@ object Prefs {
     fun maxKmh(ctx: Context, v: vn.hudbridge.core.Vehicle) = sp(ctx).getInt("max_${v.key}", 0)
     fun setMaxKmh(ctx: Context, v: vn.hudbridge.core.Vehicle, kmh: Int) = sp(ctx).edit().putInt("max_${v.key}", kmh).apply()
 
+    /** Bố cục HUD cần đổi theo loại xe vừa chọn, chờ tới khi nối được HUD (null = không có). */
+    fun wantedLayout(ctx: Context) = sp(ctx).getString("wanted_layout", null)
+    fun setWantedLayout(ctx: Context, v: String?) = sp(ctx).edit().putString("wanted_layout", v).apply()
+
     /** Quãng đường theo ngày (xem TripLog). */
     fun tripLog(ctx: Context) = sp(ctx).getString("trip_log", "") ?: ""
     fun setTripLog(ctx: Context, v: String) = sp(ctx).edit().putString("trip_log", v).apply()

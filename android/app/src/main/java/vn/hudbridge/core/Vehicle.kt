@@ -29,6 +29,9 @@ enum class Vehicle(val key: String, val label: String, val demoSpeedKmh: Int, pr
         )
     }
 
+    /** Bố cục HUD hợp với loại xe: xe hai bánh cần mũi tên và chữ số to. */
+    val hudLayout get() = if (this == CAR) "waze" else "moto"
+
     companion object {
         fun of(key: String?): Vehicle = entries.firstOrNull { it.key == key } ?: CAR
     }

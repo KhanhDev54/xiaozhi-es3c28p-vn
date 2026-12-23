@@ -1,8 +1,8 @@
-# KenDev HUD · HUD dẫn đường ô tô cho ES3C28P 2.8"
+# KenDev HUD · HUD dẫn đường cho ES3C28P 2.8"
 
 Biến mạch **LCD Wiki ES3C28P** (ESP32-S3 N16R8, màn 2.8" 320×240, cảm ứng FT6336G) thành màn HUD
-đặt trên taplo ô tô: hướng rẽ, khoảng cách, tên đường, giờ đến, tốc độ, giới hạn tốc độ, camera và
-cảnh báo theo biển báo Việt Nam. Có xoay màn 180° (chưa có chế độ lật gương để chiếu lên kính lái).
+cho ô tô, xe máy, xe đạp: hướng rẽ, khoảng cách, tên đường, giờ đến, tốc độ, giới hạn tốc độ, camera và
+cảnh báo theo biển báo Việt Nam. Có âm cảnh báo, xoay màn 180° và lật gương để chiếu lên kính lái.
 
 Dữ liệu dẫn đường đến từ **mọi app bản đồ** trên điện thoại:
 
@@ -42,21 +42,30 @@ Cập nhật về sau qua Wi-Fi: HUD phát Wi-Fi `KenDevHUD-OTA`, chọn file `k
 ## 2. Cài app Android HUD Bridge
 
 1. Tải `HudBridge.apk` trên trang nạp (mục 4) và cài lên điện thoại.
-2. Mở app: **Cho phép đọc thông báo**, **Cho phép Bluetooth và vị trí**, rồi **Bắt đầu gửi sang HUD**.
+2. Mở app: **Cho phép đọc thông báo app bản đồ**, **Cho phép Bluetooth và vị trí**, rồi **Bắt đầu**.
 3. Mở app bản đồ bất kỳ và bắt đầu dẫn đường.
 
-Muốn thử khi chưa ra đường: tick **Chế độ mô phỏng** rồi bấm Bắt đầu.
-Nếu HUD hiện sai hướng với một app nào đó: bấm **Sao chép nhật ký** trong app và gửi lại, nhật ký có
+Muốn thử khi chưa ra đường: bấm **Chạy thử tuyến giả lập**.
+Nếu HUD hiện sai hướng với một app nào đó: bấm **Cài đặt › Sao chép nhật ký** trong app và gửi lại, nhật ký có
 nguyên văn thông báo để bổ sung cách đọc.
 
 Android 13 trở lên chặn quyền "đọc thông báo" và "Trợ năng" với app cài từ file APK: nếu nút bật bị mờ,
 vào **Cài đặt › Ứng dụng › HUD Bridge › ⋮ › Cho phép cài đặt bị hạn chế**, rồi bật lại.
+
+**Cài đặt của HUD** chỉnh được trên màn cảm ứng (Menu › Cài đặt) hoặc trong app (**Cài đặt › Màn hình HUD**, khi đang kết nối):
+
+| Mục | Tác dụng |
+|---|---|
+| Bố cục | *Vòng tròn*: đủ thông tin · *Dải ngang*: số tốc độ to · *Xe máy*: mũi tên và số thật to, ít chi tiết |
+| Âm cảnh báo | Tắt / Nhỏ / Vừa / To. Camera kêu khi mới hiện và khi còn 200 m; vượt tốc kêu sau 1 giây, nhắc lại mỗi 10 giây; nguy hiểm, cảnh sát, tai nạn… kêu một lần. Xe đứng yên thì im |
+| Lật gương (kính lái) | Chữ hiện ngược trên màn để đọc xuôi trên kính. Nếu ảnh trên kính bị ngược đầu thì đổi thêm **Xoay màn** |
 
 **Loại xe:** chọn **Ô tô**, **Xe máy** hoặc **Xe đạp** trong app, đổi được cả khi đang chạy.
 
 | | Ô tô | Xe máy | Xe đạp |
 |---|---|---|---|
 | Chỉ đường, tốc độ | có | có | có |
+| Bố cục HUD tự chọn khi đổi loại xe | Vòng tròn | Xe máy | Xe máy |
 | Giới hạn tốc độ từ bản đồ | có | có | ẩn |
 | Camera, chốt | có | có | ẩn |
 | Thu phí, lối ra cao tốc | có | ẩn | ẩn |
@@ -67,17 +76,17 @@ Giới hạn từ app bản đồ thường là giới hạn cho ô tô, app kh�
 
 Dùng VietMap Live để có giới hạn tốc độ / camera, có hai cách (có thể bật cả hai):
 
-1. **Gắn widget (khuyên dùng):** bấm **Gắn widget Cảnh báo của VietMap Live**, chọn widget "Cảnh báo" và
+1. **Gắn widget (khuyên dùng):** bấm **Cài đặt › Gắn widget Cảnh báo**, chọn widget "Cảnh báo" và
    cho phép. HUD Bridge tự giữ widget này (không cần đặt ra màn hình chính) và đọc giới hạn tốc độ, tốc độ,
    hai cảnh báo phía trước. Cách này học từ bong bóng tốc độ của TomJerry Auto, không cần quyền Trợ năng.
    Biểu tượng cảnh báo trong widget là hình ảnh nên app chưa phân biệt được loại (camera, đèn đỏ…):
    biển tốc độ phía trước hiện đúng số, còn các loại khác tạm hiện là "cảnh báo" kèm khoảng cách.
-2. **Đọc màn hình / bong bóng qua Trợ năng:** bấm **Bật đọc màn hình / bong bóng VietMap Live** rồi bật
+2. **Đọc màn hình / bong bóng qua Trợ năng:** bấm **Cài đặt › Bật đọc màn hình và bong bóng** rồi bật
    **HUD Bridge: đọc VietMap Live** trong Trợ năng. App chỉ đọc chữ trên cửa sổ VietMap Live.
 
 Có thể vừa dẫn đường bằng Google Maps vừa để VietMap chạy nền để lấy cảnh báo.
 
-Dùng Waze Mod: bật **Dùng Waze Mod**, bấm **Cấp quyền Waze Mod** và đồng ý trong Waze. Khi vừa chạy
+Dùng Waze Mod: trong **Cài đặt**, bật **Dùng Waze Mod nếu có cài**, bấm **Cấp quyền Waze Mod** và đồng ý trong Waze. Khi vừa chạy
 Google Maps vừa chạy Waze Mod, app lấy chỉ đường của app đang dẫn đường và lấy giới hạn tốc độ, camera
 từ Waze Mod.
 

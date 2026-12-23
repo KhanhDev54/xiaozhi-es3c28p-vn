@@ -21,6 +21,11 @@ object NavBus {
     /** Các ô của widget VietMap gần nhất. */
     @Volatile var lastVietMapWidget: String = ""
     @Volatile var speedKmh: Int? = null
+    /** Trạng thái vừa gửi (hoặc sắp gửi khi HUD chưa nối), để màn hình chính hiện lại. */
+    @Volatile var lastState: vn.hudbridge.core.HudState? = null
+    @Volatile var hudReady = false
+    /** Cài đặt của HUD đang kết nối; chỉ dùng trên luồng chính. */
+    @Volatile var hudConfig: vn.hudbridge.core.HudConfig? = null
 
     fun update(sourceKey: String, info: NavInfo, navigating: Boolean = true) =
         mixer.update(sourceKey, info, navigating, SystemClock.elapsedRealtime())
