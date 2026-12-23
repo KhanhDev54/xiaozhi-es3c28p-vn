@@ -95,6 +95,7 @@ class NavListenerService : NotificationListenerService() {
             // Thông báo không có chữ chỉ đường nào (vd "Waze đang chạy") thì không coi là đang dẫn đường.
             val navigating = info.turn != Turn.NONE || info.distanceM != null || info.rerouting
             NavBus.update(sbn.packageName, info, navigating)
+            if (navigating) maybeAutoStart()
 
             NavBus.lastRawNotification = buildString {
                 appendLine("app     = $source (${sbn.packageName})")
@@ -110,6 +111,34 @@ class NavListenerService : NotificationListenerService() {
             NavBus.log("Lỗi đọc thông báo ${sbn.packageName}: ${e.message}")
         }
     }
+
+    /**
+     * Tự bật dịch vụ gửi HUD khi có dẫn đường (ý tưởng từ Garminuino / RideLink:
+     * không phải mở app mỗi lần lên xe). Android 12+ có thể chặn bật dịch vụ nền
+     * từ đây; khi đó ghi nhật ký và người dùng bấm Bắt đầu trong app.
+     */
+    private fun maybeAutoStart() {
+        if (HudService.running || !Prefs.autoStart(this)) return
+        val needed = buildList {
+            add(android.Manifest.permission.ACCESS_FINE_LOCATION)
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                add(android.Manifest.permission.BLUETOOTH_SCAN)
+                add(android.Manifest.permission.BLUETOOTH_CONNECT)
+            }
+        }
+        if (needed.any { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastAutoStartTry < 30_000) return
+        lastAutoStartTry = now
+        try {
+            HudService.start(this, demo = false)
+            NavBus.log("Tự bật gửi sang HUD vì có dẫn đường")
+        } catch (e: Exception) {
+            NavBus.log("Không tự bật được (${e.javaClass.simpleName}); mở app và bấm Bắt đầu")
+        }
+    }
+
+    private var lastAutoStartTry = 0L
 
     private fun describe(i: NavInfo) =
         "rẽ=${i.turn} còn=${i.distanceM}m đường=${i.street} đến=${i.eta} " +

@@ -31,6 +31,8 @@ android {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    // org.json có sẵn trên Android; test JVM cần bản thật.
+    testImplementation("org.json:json:20240303")
 }
 
 tasks.withType<Test>().configureEach {

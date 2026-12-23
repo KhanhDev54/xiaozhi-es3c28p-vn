@@ -100,6 +100,28 @@ class MainActivity : Activity() {
             isChecked = Prefs.wazeModEnabled(this@MainActivity)
             setOnCheckedChangeListener { _, v -> Prefs.setWazeModEnabled(this@MainActivity, v) }
         }
+        val osm = CheckBox(this).apply {
+            text = "Lấy giới hạn tốc độ + camera từ OpenStreetMap khi app bản đồ không có (gửi vị trí gần đúng tới máy chủ Overpass; dữ liệu VN có thể thiếu)"
+            isChecked = Prefs.osmLimits(this@MainActivity)
+            setOnCheckedChangeListener { _, v -> Prefs.setOsmLimits(this@MainActivity, v) }
+        }
+        val autoStart = CheckBox(this).apply {
+            text = "Tự bật gửi sang HUD khi app bản đồ bắt đầu dẫn đường"
+            isChecked = Prefs.autoStart(this@MainActivity)
+            setOnCheckedChangeListener { _, v -> Prefs.setAutoStart(this@MainActivity, v) }
+        }
+        val tolerance = EditText(this).apply {
+            hint = "Báo vượt tốc khi quá giới hạn bao nhiêu km/h (mặc định 3)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(Prefs.overspeedToleranceKmh(this@MainActivity).toString())
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(e: android.text.Editable?) {
+                    e?.toString()?.toIntOrNull()?.coerceIn(0, 30)?.let { Prefs.setOverspeedToleranceKmh(this@MainActivity, it) }
+                }
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            })
+        }
         val wazeConsent = Button(this).apply {
             text = "Cấp quyền Waze Mod"
             setOnClickListener {
@@ -131,6 +153,11 @@ class MainActivity : Activity() {
         root.addView(saveExtra)
         root.addView(wazeMod)
         root.addView(wazeConsent)
+        root.addView(label("Tuỳ chọn (áp dụng khi bấm Bắt đầu lại)"))
+        root.addView(osm)
+        root.addView(autoStart)
+        root.addView(TextView(this).apply { text = "Ngưỡng vượt tốc (km/h)" })
+        root.addView(tolerance)
         root.addView(label("Thông báo Google Maps gần nhất"))
         root.addView(raw)
         root.addView(label("Nhật ký"))

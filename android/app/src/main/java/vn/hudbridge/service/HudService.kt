@@ -50,6 +50,8 @@ class HudService : Service() {
     private var lastPing = 0L
     private var demo: DemoRoute? = null
     private var wazeMod: WazeModClient? = null
+    private var osm: OsmLimitProvider? = null
+    private var overTolerance = 3
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -70,6 +72,8 @@ class HudService : Service() {
             ble.start()
             startGps()
             if (Prefs.wazeModEnabled(this)) wazeMod = WazeModClient(this).also { it.start() }
+            if (Prefs.osmLimits(this)) osm = OsmLimitProvider()
+            overTolerance = Prefs.overspeedToleranceKmh(this)
             main.post(tick)
             NavBus.log(if (demo != null) "Bắt đầu (chế độ mô phỏng)" else "Bắt đầu")
         }
@@ -82,6 +86,8 @@ class HudService : Service() {
         locationManager?.removeUpdates(locationListener)
         wazeMod?.stop()
         wazeMod = null
+        osm?.shutdown()
+        osm = null
         ble.stop()
         NavBus.speedKmh = null
         NavBus.bleStatus = "Chưa chạy"
@@ -114,7 +120,10 @@ class HudService : Service() {
 
     // ---------- GPS ----------
 
-    private val locationListener = LocationListener { loc -> lastFix = loc }
+    private val locationListener = LocationListener { loc ->
+        lastFix = loc
+        osm?.onLocation(loc)
+    }
 
     @SuppressLint("MissingPermission")
     private fun startGps() {
@@ -151,7 +160,7 @@ class HudService : Service() {
 
     private fun sendOnce() {
         val now = SystemClock.elapsedRealtime()
-        val state: HudState = demo?.next(TICK_MS) ?: buildState(now)
+        val state: HudState = (demo?.next(TICK_MS) ?: withOsm(buildState(now))).copy(overToleranceKmh = overTolerance)
         NavBus.speedKmh = state.speedKmh
         if (!ble.ready) return
         if (now - lastPing > PING_MS) {
@@ -161,6 +170,16 @@ class HudService : Service() {
         val line = HlpEncoder.state(state, System.currentTimeMillis())
         NavBus.lastSentLine = line.trim()
         ble.sendState(line)
+    }
+
+    /** Bổ sung giới hạn tốc độ / camera từ OSM khi nguồn dẫn đường không có. */
+    private fun withOsm(s: HudState): HudState {
+        val p = osm ?: return s
+        val f = lastFix?.takeIf { currentSpeedKmh() != null } ?: return s
+        return s.copy(
+            limitKmh = s.limitKmh ?: p.limit(f),
+            alerts = s.alerts.ifEmpty { p.cameras(f) },
+        )
     }
 
     private fun buildState(now: Long): HudState {

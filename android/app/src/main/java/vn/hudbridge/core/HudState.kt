@@ -46,6 +46,8 @@ data class HudState(
     val remainingMin: Int? = null,
     val remainingM: Int? = null,
     val alerts: List<Alert> = emptyList(),
+    /** Chỉ coi là vượt tốc khi tốc độ > giới hạn + giá trị này. */
+    val overToleranceKmh: Int = 0,
 )
 
 /** Dựng dòng JSON HLP/1 (kết thúc bằng `\n`, tối đa 512 byte). */
@@ -62,7 +64,7 @@ object HlpEncoder {
         s.limitKmh?.let {
             f["lim"] = it
             // Firmware đọc "over" như số (get_int), nên gửi 1/0 chứ không gửi true/false.
-            if (s.speedKmh != null) f["over"] = if (s.speedKmh > it) 1 else 0
+            if (s.speedKmh != null) f["over"] = if (s.speedKmh > it + s.overToleranceKmh) 1 else 0
         }
         if (s.nav) {
             f["trn"] = s.turn.code

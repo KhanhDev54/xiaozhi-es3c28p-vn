@@ -18,4 +18,16 @@ object Prefs {
 
     fun wazeModEnabled(ctx: Context) = sp(ctx).getBoolean("waze_mod", true)
     fun setWazeModEnabled(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("waze_mod", v).apply()
+
+    /** Lấy giới hạn tốc độ / camera từ OpenStreetMap (gửi vị trí gần đúng tới máy chủ Overpass). */
+    fun osmLimits(ctx: Context) = sp(ctx).getBoolean("osm_limits", false)
+    fun setOsmLimits(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("osm_limits", v).apply()
+
+    /** Chỉ báo vượt tốc khi vượt giới hạn quá số km/h này. */
+    fun overspeedToleranceKmh(ctx: Context) = sp(ctx).getInt("over_tol", 3)
+    fun setOverspeedToleranceKmh(ctx: Context, v: Int) = sp(ctx).edit().putInt("over_tol", v).apply()
+
+    /** Tự bật gửi sang HUD khi một app bản đồ bắt đầu dẫn đường. */
+    fun autoStart(ctx: Context) = sp(ctx).getBoolean("auto_start", true)
+    fun setAutoStart(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("auto_start", v).apply()
 }

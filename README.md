@@ -18,6 +18,11 @@ Dữ liệu dẫn đường đến từ **mọi app bản đồ** trên điện 
 
 ✅ có · ⚠️ có cách đọc nhưng cần thử với thông báo thật · ➖ chưa có
 
+Với app không có giới hạn tốc độ / camera, có thể bật **lấy từ OpenStreetMap** trong app (tắt sẵn, vì vị trí
+gần đúng được gửi tới máy chủ Overpass; dữ liệu `maxspeed` ở Việt Nam có thể thiếu).
+
+Khảo sát các dự án HUD/ESP32 dẫn đường đã tham khảo: [docs/KHAO-SAT.md](docs/KHAO-SAT.md).
+
 ```
 Google Maps / Waze / VietMap / OsmAnd / …  ──thông báo──┐
 Waze Mod (Android)  ─────────API dữ liệu──────────────────┼─> app HUD Bridge ─┐
