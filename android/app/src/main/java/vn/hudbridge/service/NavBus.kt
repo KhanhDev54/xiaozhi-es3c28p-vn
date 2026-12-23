@@ -18,6 +18,8 @@ object NavBus {
     @Volatile var wazeModStatus: String = "Chưa bật"
     /** Cây giao diện VietMap Live gần nhất (để chỉnh quy tắc đọc). */
     @Volatile var lastVietMapTree: String = ""
+    /** Các ô của widget VietMap gần nhất. */
+    @Volatile var lastVietMapWidget: String = ""
     @Volatile var speedKmh: Int? = null
 
     fun update(sourceKey: String, info: NavInfo, navigating: Boolean = true) =

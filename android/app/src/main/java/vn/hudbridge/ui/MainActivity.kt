@@ -27,6 +27,9 @@ import vn.hudbridge.service.NavListenerService
 import vn.hudbridge.service.Prefs
 import vn.hudbridge.service.WazeModClient
 import vn.hudbridge.service.NavBus
+import vn.hudbridge.service.VietMapWidget
+import android.appwidget.AppWidgetManager
+import android.app.AlertDialog
 
 class MainActivity : Activity() {
 
@@ -100,6 +103,10 @@ class MainActivity : Activity() {
             isChecked = Prefs.wazeModEnabled(this@MainActivity)
             setOnCheckedChangeListener { _, v -> Prefs.setWazeModEnabled(this@MainActivity, v) }
         }
+        val vietmapWidget = Button(this).apply {
+            text = "Gắn widget Cảnh báo của VietMap Live (khuyên dùng)"
+            setOnClickListener { pickVietMapWidget() }
+        }
         val vietmapReader = Button(this).apply {
             text = "Bật đọc màn hình / bong bóng VietMap Live (Trợ năng)"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
@@ -157,6 +164,7 @@ class MainActivity : Activity() {
         root.addView(saveExtra)
         root.addView(wazeMod)
         root.addView(wazeConsent)
+        root.addView(vietmapWidget)
         root.addView(vietmapReader)
         root.addView(label("Tuỳ chọn (áp dụng khi bấm Bắt đầu lại)"))
         root.addView(osm)
@@ -214,6 +222,7 @@ class MainActivity : Activity() {
         sources.text = buildString {
             appendLine("Đang nhận: ${active.ifEmpty { listOf("chưa có") }.joinToString()}")
             appendLine("Waze Mod: ${NavBus.wazeModStatus}")
+            appendLine("Widget VietMap Live: ${VietMapWidget.status}")
             appendLine("Đọc VietMap Live (Trợ năng): ${if (vn.hudbridge.service.VietMapReaderService.connected) "đang bật" else "chưa bật"}")
             append("Đã cài: ")
             val installed = NavSources.KNOWN.filter { isInstalled(it.packageName) }.map { it.label }.distinct()
@@ -248,8 +257,99 @@ class MainActivity : Activity() {
 
     private fun copyDebug() {
         val text = "== Thông báo ==\n${NavBus.lastRawNotification}\n\n== Gửi ==\n${NavBus.lastSentLine}\n\n" +
+            "== Widget VietMap Live ==\n${NavBus.lastVietMapWidget}\n\n" +
             "== Màn hình VietMap Live ==\n${NavBus.lastVietMapTree}\n\n== Nhật ký ==\n${NavBus.logText()}"
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("hud", text))
         Toast.makeText(this, "Đã sao chép", Toast.LENGTH_SHORT).show()
+    }
+
+    // ---- Gắn widget VietMap Live (cách của bong bóng TomJerry Auto) ----
+
+    private var pendingWidgetId = 0
+
+    private fun pickVietMapWidget() {
+        val list = VietMapWidget.providers(this)
+        if (list.isEmpty()) {
+            Toast.makeText(this, "Không thấy widget nào của VietMap. Hãy cài và mở VietMap Live trước.", Toast.LENGTH_LONG).show()
+            return
+        }
+        // Widget "Cảnh báo" thường là cái cần chọn; nếu có nhiều thì cho người dùng chọn.
+        if (list.size == 1) {
+            bindWidget(list[0])
+            return
+        }
+        val names = list.map { "${it.loadLabel(packageManager)} (${it.provider.shortClassName})" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Chọn widget Cảnh báo của VietMap")
+            .setItems(names) { _, i -> bindWidget(list[i]) }
+            .show()
+    }
+
+    private fun bindWidget(info: android.appwidget.AppWidgetProviderInfo) {
+        val host = VietMapWidget.host(this)
+        val id = host.allocateAppWidgetId()
+        pendingWidgetId = id
+        if (AppWidgetManager.getInstance(this).bindAppWidgetIdIfAllowed(id, info.provider)) {
+            configureWidget(id)
+            return
+        }
+        try {
+            startActivityForResult(
+                Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider),
+                REQ_BIND,
+            )
+        } catch (e: ActivityNotFoundException) {
+            host.deleteAppWidgetId(id)
+            Toast.makeText(this, "Máy không cho gắn widget: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun configureWidget(id: Int) {
+        val info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id)
+        if (info?.configure == null) {
+            widgetDone(id)
+            return
+        }
+        try {
+            startActivityForResult(
+                Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+                    .setComponent(info.configure)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
+                REQ_CONFIGURE,
+            )
+        } catch (e: Exception) {
+            widgetDone(id)
+        }
+    }
+
+    private fun widgetDone(id: Int) {
+        VietMapWidget.saveBound(this, id)
+        Toast.makeText(this, "Đã gắn widget VietMap", Toast.LENGTH_SHORT).show()
+        NavBus.log("Đã gắn widget VietMap (id $id)")
+        if (HudService.running) VietMapWidget.start(this)
+        render()
+    }
+
+    @Deprecated("Activity API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val id = pendingWidgetId
+        if (id <= 0) return
+        when (requestCode) {
+            REQ_BIND -> if (AppWidgetManager.getInstance(this).getAppWidgetInfo(id) != null) {
+                configureWidget(id)
+            } else {
+                VietMapWidget.host(this).deleteAppWidgetId(id)
+                Toast.makeText(this, "Chưa được phép gắn widget", Toast.LENGTH_LONG).show()
+            }
+            REQ_CONFIGURE -> widgetDone(id)
+        }
+    }
+
+    private companion object {
+        const val REQ_BIND = 41
+        const val REQ_CONFIGURE = 42
     }
 }

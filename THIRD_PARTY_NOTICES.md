@@ -18,3 +18,5 @@ Các thành phần dưới đây giữ license gốc.
 | LVGL, ESP-IDF, esp_lvgl_port, esp_lcd_ili9341, cJSON, esp_jpeg | tải qua IDF Component Manager | MIT / Apache-2.0 theo từng component |
 
 Nhãn hiệu và tuyên bố không liên kết: xem [DISCLAIMER.md](DISCLAIMER.md).
+
+Cách gắn widget VietMap Live và tên các view trong widget học từ TomJerry Auto (KhanhDev54). Mã trong HUD Bridge được viết lại, không chép từ TomJerry Auto.

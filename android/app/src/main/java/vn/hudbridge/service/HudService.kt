@@ -73,6 +73,7 @@ class HudService : Service() {
             startGps()
             if (Prefs.wazeModEnabled(this)) wazeMod = WazeModClient(this).also { it.start() }
             if (Prefs.osmLimits(this)) osm = OsmLimitProvider()
+            VietMapWidget.start(this)
             overTolerance = Prefs.overspeedToleranceKmh(this)
             main.post(tick)
             NavBus.log(if (demo != null) "Bắt đầu (chế độ mô phỏng)" else "Bắt đầu")
@@ -86,6 +87,7 @@ class HudService : Service() {
         locationManager?.removeUpdates(locationListener)
         wazeMod?.stop()
         wazeMod = null
+        VietMapWidget.stop()
         osm?.shutdown()
         osm = null
         ble.stop()

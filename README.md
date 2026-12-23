@@ -12,7 +12,7 @@ Dữ liệu dẫn đường đến từ **mọi app bản đồ** trên điện 
 | Waze Mod (Android) | API dữ liệu của Waze Mod | ✅ | ✅ |
 | Waze tweak (iPhone) | HLP/1 qua BLE, có sẵn trong tweak | ✅ | ✅ |
 | Waze bản thường | đọc thông báo (Android) | ⚠️ thông báo của Waze thường ít chữ chỉ đường | ➖ |
-| VietMap Live | đọc thông báo + đọc màn hình / bong bóng nổi qua Trợ năng (Android) | ⚠️ chưa thử trên máy thật | ⚠️ giới hạn tốc độ, camera, cấm vượt, khu dân cư đọc từ màn hình VietMap (chưa thử trên máy thật) |
+| VietMap Live | đọc thông báo + gắn widget Cảnh báo + đọc màn hình / bong bóng qua Trợ năng (Android) | ⚠️ chưa thử trên máy thật | ⚠️ giới hạn tốc độ và 2 cảnh báo phía trước đọc từ widget VietMap; cấm vượt, khu dân cư… đọc từ màn hình (chưa thử trên máy thật) |
 | OsmAnd / OsmAnd+, Organic Maps, HERE WeGo, Sygic, Magic Earth, Petal Maps | đọc thông báo (Android) | ⚠️ chưa thử trên máy thật | ➖ |
 | App khác (Gofar…) | bật "nhận cả app dẫn đường khác" hoặc thêm tên gói app | ⚠️ tuỳ app | ➖ |
 
@@ -52,9 +52,17 @@ nguyên văn thông báo để bổ sung cách đọc.
 Android 13 trở lên chặn quyền "đọc thông báo" và "Trợ năng" với app cài từ file APK: nếu nút bật bị mờ,
 vào **Cài đặt › Ứng dụng › HUD Bridge › ⋮ › Cho phép cài đặt bị hạn chế**, rồi bật lại.
 
-Dùng VietMap Live để có giới hạn tốc độ / camera: bấm **Bật đọc màn hình / bong bóng VietMap Live** rồi bật
-**HUD Bridge: đọc VietMap Live** trong Trợ năng. App chỉ đọc chữ trên cửa sổ VietMap Live (kể cả bong bóng
-nổi khi VietMap chạy nền). Có thể vừa dẫn đường bằng Google Maps vừa để VietMap chạy nền để lấy cảnh báo.
+Dùng VietMap Live để có giới hạn tốc độ / camera, có hai cách (có thể bật cả hai):
+
+1. **Gắn widget (khuyên dùng):** bấm **Gắn widget Cảnh báo của VietMap Live**, chọn widget "Cảnh báo" và
+   cho phép. HUD Bridge tự giữ widget này (không cần đặt ra màn hình chính) và đọc giới hạn tốc độ, tốc độ,
+   hai cảnh báo phía trước. Cách này học từ bong bóng tốc độ của TomJerry Auto, không cần quyền Trợ năng.
+   Biểu tượng cảnh báo trong widget là hình ảnh nên app chưa phân biệt được loại (camera, đèn đỏ…):
+   biển tốc độ phía trước hiện đúng số, còn các loại khác tạm hiện là "cảnh báo" kèm khoảng cách.
+2. **Đọc màn hình / bong bóng qua Trợ năng:** bấm **Bật đọc màn hình / bong bóng VietMap Live** rồi bật
+   **HUD Bridge: đọc VietMap Live** trong Trợ năng. App chỉ đọc chữ trên cửa sổ VietMap Live.
+
+Có thể vừa dẫn đường bằng Google Maps vừa để VietMap chạy nền để lấy cảnh báo.
 
 Dùng Waze Mod: bật **Dùng Waze Mod**, bấm **Cấp quyền Waze Mod** và đồng ý trong Waze. Khi vừa chạy
 Google Maps vừa chạy Waze Mod, app lấy chỉ đường của app đang dẫn đường và lấy giới hạn tốc độ, camera

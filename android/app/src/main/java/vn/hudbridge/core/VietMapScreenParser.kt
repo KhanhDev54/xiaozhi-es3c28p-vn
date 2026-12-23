@@ -21,6 +21,13 @@ object VietMapScreenParser {
 
     fun parse(nodes: List<Node>): NavInfo {
         val useful = nodes.filter { n -> n.all.isNotEmpty() || n.id != null }
+        // Nếu cửa sổ dùng cùng tên view với widget "Cảnh báo" (theo TomJerry Auto) thì đọc theo tên view.
+        val byId = useful.filter { it.id != null }.associate {
+            it.id!!.substringAfter(":id/") to VietMapWidgetParser.Field(text = it.text ?: it.desc)
+        }
+        VietMapWidgetParser.parse(byId)?.let { w ->
+            if (w.limitKmh != null || w.alerts.isNotEmpty()) return w.copy(source = "VietMap Live", speedKmh = null)
+        }
         return NavInfo(
             source = "VietMap Live",
             limitKmh = findLimit(useful),
@@ -32,6 +39,7 @@ object VietMapScreenParser {
         // 1. View có tên chứa "limit" / "speed_sign": lấy số trong đó.
         for (n in nodes) {
             val id = n.id?.lowercase() ?: continue
+            if (id.contains("warning") || id.contains("second_")) continue // biển phía trước, không phải giới hạn hiện tại
             if (!(id.contains("limit") || id.contains("speed_sign") || id.contains("max_speed") || id.contains("maxspeed"))) continue
             NUMBER.findAll(n.all).map { it.value.toInt() }.firstOrNull { isPlausibleLimit(it) }?.let { return it }
         }

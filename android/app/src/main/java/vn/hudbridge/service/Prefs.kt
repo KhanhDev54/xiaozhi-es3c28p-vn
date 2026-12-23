@@ -30,4 +30,8 @@ object Prefs {
     /** Tự bật gửi sang HUD khi một app bản đồ bắt đầu dẫn đường. */
     fun autoStart(ctx: Context) = sp(ctx).getBoolean("auto_start", true)
     fun setAutoStart(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("auto_start", v).apply()
+
+    /** Mã widget VietMap Live đã gắn (0 = chưa gắn). */
+    fun vietmapWidgetId(ctx: Context) = sp(ctx).getInt("vm_widget_id", 0)
+    fun setVietmapWidgetId(ctx: Context, v: Int) = sp(ctx).edit().putInt("vm_widget_id", v).apply()
 }
