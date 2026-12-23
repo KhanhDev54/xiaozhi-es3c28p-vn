@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Xiaozhi VN Flasher</title>
-  <meta name="description" content="Nạp firmware Xiaozhi tiếng Việt cho mạch ESP32-S3 2.8 inch và ESP32-S3 Zero OLED ngay trên trình duyệt.">
+  <title>KenDev HUD Flasher</title>
+  <meta name="description" content="Nạp firmware HUD dẫn đường cho ô tô (ESP32-S3 2.8 inch ES3C28P) ngay trên trình duyệt, kèm app Android nhận dẫn đường từ Google Maps, Waze, VietMap, OsmAnd…">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect x='5' y='5' width='14' height='14' rx='3' fill='%233b82f6'/><path d='M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4' stroke='%233b82f6' stroke-width='2'/></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,8 +19,8 @@
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>
         </div>
         <div>
-          <h1>Xiaozhi VN Flasher</h1>
-          <p class="sub">ESP32-S3 2.8" cảm ứng · ESP32-S3 Zero + OLED · tiếng Việt</p>
+          <h1>KenDev HUD Flasher</h1>
+          <p class="sub">HUD dẫn đường ô tô · ESP32-S3 2.8" ES3C28P · tiếng Việt</p>
         </div>
       </div>
       <div class="conn">
@@ -91,7 +91,7 @@
     <section class="card">
       <h2><span class="step">3</span> Xem log của mạch <span class="hint">(để báo lỗi)</span></h2>
       <p class="muted">Dùng sau khi đã nạp xong và đã bấm <b>Ngắt</b> ở trên. Bấm <b>Mở log</b>, chọn cổng COM của mạch,
-        rồi thao tác trên mạch (chạm, bấm nút, nói chuyện…). Xong bấm <b>Sao chép</b> và dán gửi cho người hỗ trợ.</p>
+        rồi thao tác trên mạch (chạm, bấm nút, kết nối app…). Xong bấm <b>Sao chép</b> và dán gửi cho người hỗ trợ.</p>
       <div class="actions">
         <button id="btnMonOpen" class="btn btn-primary">Mở log</button>
         <button id="btnMonReset" class="btn btn-outline" disabled>Khởi động lại mạch</button>
@@ -103,32 +103,18 @@
     </section>
 
     <section class="grid">
-      <div class="card" id="unbind">
-        <h2><span class="step">4</span> Gỡ liên kết thiết bị</h2>
-        <p class="muted">Dùng khi mạch đã gắn vào một tài khoản xiaozhi.me mà bạn <b>không đăng nhập được nữa</b>.
-          Trang sẽ soạn sẵn email gửi bộ phận hỗ trợ Xiaozhi (<code>xiaozhi.ai@tenclass.com</code>) để họ gỡ mạch khỏi tài khoản cũ.</p>
-        <ol class="mini">
-          <li><b>Device ID</b> (không bắt buộc): hỏi trợ lý <i>"Mã thiết bị của tôi là gì?"</i> hoặc xem mã 6 số lúc kích hoạt.</li>
-          <li><b>Địa chỉ MAC</b> (bắt buộc): bấm <b>Lấy MAC</b> rồi chọn cổng COM của mạch.</li>
-          <li>Bấm <b>Gửi qua Gmail</b> (hoặc <b>Mở ứng dụng mail</b>) rồi bấm Gửi.</li>
-        </ol>
-        <div class="row">
-          <div>
-            <label class="field-label" for="macInput">Địa chỉ MAC <span class="req">bắt buộc</span></label>
-            <input id="macInput" class="input mono" placeholder="AA:BB:CC:DD:EE:FF" spellcheck="false">
-          </div>
-          <div>
-            <label class="field-label" for="devIdInput">Device ID <span class="opt">nếu có</span></label>
-            <input id="devIdInput" class="input mono" placeholder="Ví dụ 123456" inputmode="numeric">
-          </div>
-        </div>
-        <p class="err" id="unbindErr"></p>
+      <div class="card" id="app">
+        <h2><span class="step">4</span> Cài app Android</h2>
+        <p class="muted">App <b>HUD Bridge</b> đọc dẫn đường từ Google Maps, Waze (và Waze Mod), VietMap Live, OsmAnd,
+          Organic Maps, HERE WeGo, Sygic… rồi gửi sang HUD qua Bluetooth. Tốc độ lấy từ GPS điện thoại.</p>
         <div class="actions">
-          <button id="btnReadMac" class="btn btn-outline">Lấy MAC</button>
-          <button id="btnGmail" class="btn btn-primary">Gửi qua Gmail</button>
-          <button id="btnMailto" class="btn btn-outline">Mở ứng dụng mail</button>
+          <a class="btn btn-primary" href="app/HudBridge.apk" download>Tải HudBridge.apk</a>
         </div>
-        <p class="muted small">Cần đang đăng nhập Gmail trên trình duyệt để mở khung soạn thư. Thời gian xử lý tùy bộ phận hỗ trợ của Xiaozhi.</p>
+        <ol class="mini">
+          <li>Mở file APK trên điện thoại để cài (cho phép cài từ nguồn không xác định).</li>
+          <li>Trong app: cho phép đọc thông báo, cho phép Bluetooth + vị trí, bấm <b>Bắt đầu</b>.</li>
+          <li>Mở app bản đồ bất kỳ và bắt đầu dẫn đường. HUD tự hiện hướng rẽ.</li>
+        </ol>
       </div>
 
       <div class="card" id="rescue">
@@ -173,7 +159,7 @@
         <li>Bấm <b>Kết nối</b>, chọn cổng COM của mạch. Nếu không thấy cổng: giữ nút <b>BOOT</b>, bấm <b>RESET</b>, thả BOOT rồi thử lại.</li>
         <li>Chọn firmware trong danh sách (hoặc kéo thả file <code>merged-binary.bin</code>), địa chỉ <code>0x0</code>.</li>
         <li>Bấm <b>Bắt đầu nạp</b>. Xong thì mạch tự khởi động lại; nếu màn hình đen, bấm RESET.</li>
-        <li>Lần đầu: điện thoại kết nối Wi-Fi <b>Xiaozhi-xxxx</b> để cài mạng cho mạch.</li>
+        <li>Cài app <b>HUD Bridge</b> (mục 4) trên điện thoại Android, bấm <b>Bắt đầu</b>; HUD tự kết nối qua Bluetooth.</li>
       </ol>
       <p class="foot">
         Mã nguồn: <a id="repoLink" href="https://github.com/KhanhDev54/xiaozhi-es3c28p-vn" target="_blank" rel="noopener">KhanhDev54/xiaozhi-es3c28p-vn</a>

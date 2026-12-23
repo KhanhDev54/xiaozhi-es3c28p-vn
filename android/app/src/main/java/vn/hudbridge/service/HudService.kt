@@ -1,0 +1,198 @@
+package vn.hudbridge.service
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+import vn.hudbridge.ble.HudBleClient
+import vn.hudbridge.core.HlpEncoder
+import vn.hudbridge.core.HudState
+import vn.hudbridge.ui.MainActivity
+import kotlin.math.roundToInt
+
+/** Dịch vụ chạy nền: giữ kết nối BLE với HUD, đọc GPS, gửi trạng thái 2 lần mỗi giây. */
+class HudService : Service() {
+
+    companion object {
+        const val EXTRA_DEMO = "demo"
+        private const val CHANNEL = "hud"
+        private const val TICK_MS = 500L
+        private const val PING_MS = 5000L
+
+        @Volatile var running = false
+            private set
+
+        fun start(ctx: Context, demo: Boolean) {
+            val i = Intent(ctx, HudService::class.java).putExtra(EXTRA_DEMO, demo)
+            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+        }
+
+        fun stop(ctx: Context) = ctx.stopService(Intent(ctx, HudService::class.java))
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var ble: HudBleClient
+    private var locationManager: LocationManager? = null
+    private var lastFix: Location? = null
+    private var lastPing = 0L
+    private var demo: DemoRoute? = null
+    private var wazeMod: WazeModClient? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        ble = HudBleClient(
+            this,
+            onStatus = { s -> NavBus.bleStatus = s; NavBus.log("BLE: $s") },
+            onLine = { line -> if (!line.contains("\"pong\"")) NavBus.log("HUD gửi: $line") },
+        )
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startAsForeground()
+        demo = if (intent?.getBooleanExtra(EXTRA_DEMO, false) == true) DemoRoute() else null
+        if (!running) {
+            running = true
+            ble.start()
+            startGps()
+            if (Prefs.wazeModEnabled(this)) wazeMod = WazeModClient(this).also { it.start() }
+            main.post(tick)
+            NavBus.log(if (demo != null) "Bắt đầu (chế độ mô phỏng)" else "Bắt đầu")
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        running = false
+        main.removeCallbacks(tick)
+        locationManager?.removeUpdates(locationListener)
+        wazeMod?.stop()
+        wazeMod = null
+        ble.stop()
+        NavBus.speedKmh = null
+        NavBus.bleStatus = "Chưa chạy"
+        NavBus.log("Đã dừng")
+        super.onDestroy()
+    }
+
+    private fun startAsForeground() {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "HUD", NotificationManager.IMPORTANCE_LOW))
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = Notification.Builder(this, CHANNEL)
+            .setContentTitle("HUD Bridge đang chạy")
+            .setContentText("Đang gửi dẫn đường sang HUD")
+            .setSmallIcon(android.R.drawable.ic_dialog_map)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(
+                1, n,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+            )
+        } else {
+            startForeground(1, n)
+        }
+    }
+
+    // ---------- GPS ----------
+
+    private val locationListener = LocationListener { loc -> lastFix = loc }
+
+    @SuppressLint("MissingPermission")
+    private fun startGps() {
+        val lm = getSystemService(LocationManager::class.java)
+        locationManager = lm
+        try {
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, locationListener, Looper.getMainLooper())
+        } catch (e: Exception) {
+            NavBus.log("Không bật được GPS: ${e.message}")
+        }
+    }
+
+    /** Tốc độ km/h nếu có bản tin GPS trong 3 giây gần nhất. */
+    private fun currentSpeedKmh(): Int? {
+        val f = lastFix ?: return null
+        val ageMs = (SystemClock.elapsedRealtimeNanos() - f.elapsedRealtimeNanos) / 1_000_000
+        if (ageMs > 3000 || !f.hasSpeed()) return null
+        return (f.speed * 3.6f).roundToInt()
+    }
+
+    // ---------- Vòng gửi ----------
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!running) return
+            try {
+                sendOnce()
+            } catch (e: Exception) {
+                NavBus.log("Lỗi: ${e.message}")
+            }
+            main.postDelayed(this, TICK_MS)
+        }
+    }
+
+    private fun sendOnce() {
+        val now = SystemClock.elapsedRealtime()
+        val state: HudState = demo?.next(TICK_MS) ?: buildState(now)
+        NavBus.speedKmh = state.speedKmh
+        if (!ble.ready) return
+        if (now - lastPing > PING_MS) {
+            lastPing = now
+            ble.sendOther(HlpEncoder.ping())
+        }
+        val line = HlpEncoder.state(state, System.currentTimeMillis())
+        NavBus.lastSentLine = line.trim()
+        ble.sendState(line)
+    }
+
+    private fun buildState(now: Long): HudState {
+        val picked = NavBus.mixer.pick(now)
+        val info = picked.info
+        val speed = currentSpeedKmh() ?: info?.speedKmh
+        if (info == null) return HudState(nav = false, speedKmh = speed)
+        if (!picked.navigating) {
+            // Không có tuyến, nhưng nguồn (Waze Mod) vẫn có giới hạn tốc độ / cảnh báo.
+            return HudState(nav = false, speedKmh = speed, limitKmh = info.limitKmh, alerts = info.alerts)
+        }
+
+        // App bản đồ chỉ cập nhật thông báo vài giây một lần; giữa hai lần thì
+        // trừ dần khoảng cách theo tốc độ GPS để số trên HUD chạy mượt hơn.
+        var dst = info.distanceM
+        val f = lastFix
+        if (dst != null && f != null && f.hasSpeed() && currentSpeedKmh() != null) {
+            val dt = (now - picked.at) / 1000.0
+            dst = (dst - f.speed * dt).roundToInt().coerceAtLeast(0)
+        }
+        return HudState(
+            nav = true,
+            speedKmh = speed,
+            limitKmh = info.limitKmh,
+            turn = info.turn,
+            distanceM = dst,
+            roundaboutExit = info.roundaboutExit,
+            street = info.street,
+            eta = info.eta,
+            remainingMin = info.remainingMin,
+            remainingM = info.remainingM,
+            alerts = info.alerts,
+        )
+    }
+}

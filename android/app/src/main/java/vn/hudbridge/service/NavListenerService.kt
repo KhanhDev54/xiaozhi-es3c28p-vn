@@ -1,0 +1,184 @@
+package vn.hudbridge.service
+
+import android.app.Notification
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.TextView
+import vn.hudbridge.core.IconClassifier
+import vn.hudbridge.core.NavInfo
+import vn.hudbridge.core.NavSources
+import vn.hudbridge.core.NavTextParser
+import vn.hudbridge.core.Turn
+
+/**
+ * Đọc thông báo dẫn đường của các app bản đồ (Google Maps, Waze, VietMap,
+ * OsmAnd, Organic Maps, HERE, Sygic… và mọi app có thông báo loại dẫn đường).
+ *
+ * Ý tưởng đọc giao diện thông báo (RemoteViews) khi phần chữ trong extras trống
+ * lấy từ dự án maisonsmd/esp32-google-maps (giấy phép MIT).
+ */
+class NavListenerService : NotificationListenerService() {
+
+    override fun onListenerConnected() {
+        NavBus.log("Đã được cấp quyền đọc thông báo")
+        activeNotifications?.filter { accepts(it) }?.forEach { handle(it) }
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (accepts(sbn)) handle(sbn)
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        if (!accepts(sbn)) return
+        val stillActive = runCatching {
+            activeNotifications?.any { it.packageName == sbn.packageName && accepts(it) } == true
+        }.getOrDefault(false)
+        if (!stillActive) {
+            NavBus.end(sbn.packageName)
+            NavBus.log("${NavSources.label(sbn.packageName)} kết thúc dẫn đường")
+        }
+    }
+
+    private fun isNavLike(sbn: StatusBarNotification): Boolean {
+        val n = sbn.notification
+        if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return false
+        return n.category == Notification.CATEGORY_NAVIGATION || sbn.isOngoing ||
+            (n.flags and Notification.FLAG_FOREGROUND_SERVICE) != 0
+    }
+
+    private fun accepts(sbn: StatusBarNotification): Boolean {
+        val pkg = sbn.packageName ?: return false
+        if (pkg == packageName) return false
+        val n = sbn.notification
+        return when {
+            NavSources.isKnown(pkg) || pkg in Prefs.extraPackages(this) -> isNavLike(sbn)
+            // App lạ: chỉ nhận khi app tự đánh dấu thông báo là "dẫn đường".
+            Prefs.acceptAllNavApps(this) -> n.category == Notification.CATEGORY_NAVIGATION
+            else -> false
+        }
+    }
+
+    private fun handle(sbn: StatusBarNotification) {
+        try {
+            val n = sbn.notification
+            val ex = n.extras
+            var title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+            var text = (ex.getCharSequence(Notification.EXTRA_BIG_TEXT)
+                ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString()
+            var sub = ex.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
+            var icon: Bitmap? = n.getLargeIcon()?.loadDrawable(this)?.let { toBitmap(it) }
+
+            if (title.isNullOrBlank() && text.isNullOrBlank()) {
+                val views = readRemoteViews(sbn)
+                title = views["title"] ?: title
+                text = views["text"] ?: text
+                sub = views["header_text"] ?: sub
+            }
+            if (icon == null) icon = readRemoteIcon(sbn)
+
+            val source = NavSources.label(sbn.packageName)
+            var info = NavTextParser.parse(title, text, sub).copy(source = source)
+            var turnSource = "chữ"
+            if (info.turn == Turn.NONE && !info.rerouting && icon != null) {
+                info = info.copy(turn = classifyIcon(icon))
+                turnSource = "hình mũi tên"
+            }
+            // Thông báo không có chữ chỉ đường nào (vd "Waze đang chạy") thì không coi là đang dẫn đường.
+            val navigating = info.turn != Turn.NONE || info.distanceM != null || info.rerouting
+            NavBus.update(sbn.packageName, info, navigating)
+
+            NavBus.lastRawNotification = buildString {
+                appendLine("app     = $source (${sbn.packageName})")
+                appendLine("loại    = ${n.category} ongoing=${sbn.isOngoing}")
+                appendLine("title   = $title")
+                appendLine("text    = $text")
+                appendLine("subText = $sub")
+                appendLine("icon    = ${icon?.let { "${it.width}x${it.height}" } ?: "không có"}")
+                appendLine("extras  = ${ex.keySet().sorted().joinToString()}")
+                append("=> ${describe(info)} (hướng theo $turnSource, dẫn đường=$navigating)")
+            }
+        } catch (e: Exception) {
+            NavBus.log("Lỗi đọc thông báo ${sbn.packageName}: ${e.message}")
+        }
+    }
+
+    private fun describe(i: NavInfo) =
+        "rẽ=${i.turn} còn=${i.distanceM}m đường=${i.street} đến=${i.eta} " +
+            "thời gian=${i.remainingMin}p quãng=${i.remainingM}m lốiRa=${i.roundaboutExit}"
+
+    private fun classifyIcon(bmp: Bitmap): Turn {
+        val size = 48
+        val scaled = Bitmap.createScaledBitmap(bmp, size, size, true)
+        val px = IntArray(size * size)
+        scaled.getPixels(px, 0, size, 0, 0, size, size)
+        val opaque = BooleanArray(px.size) { (px[it] ushr 24) > 100 }
+        return IconClassifier.classify(opaque, size, size)
+    }
+
+    // ----- Đọc giao diện thông báo khi extras trống -----
+
+    private fun inflate(sbn: StatusBarNotification): Pair<Context, ViewGroup>? {
+        val mapsCtx = createPackageContext(sbn.packageName, Context.CONTEXT_IGNORE_SECURITY)
+        val builder = Notification.Builder.recoverBuilder(this, sbn.notification)
+        val rv = builder.createBigContentView() ?: builder.createContentView() ?: return null
+        val inflater = mapsCtx.getSystemService(Context.LAYOUT_INFLATER_SERVICE) as LayoutInflater
+        val group = inflater.inflate(rv.layoutId, null) as? ViewGroup ?: return null
+        rv.reapply(mapsCtx, group)
+        return mapsCtx to group
+    }
+
+    private fun readRemoteViews(sbn: StatusBarNotification): Map<String, String> {
+        val out = HashMap<String, String>()
+        try {
+            val (ctx, group) = inflate(sbn) ?: return out
+            walk(group) { v ->
+                if (v is TextView && v.id > 0) {
+                    val name = runCatching { ctx.resources.getResourceEntryName(v.id) }.getOrNull()
+                    if (name != null && !v.text.isNullOrBlank()) out[name] = v.text.toString()
+                }
+            }
+        } catch (e: Exception) {
+            NavBus.log("Không đọc được giao diện thông báo: ${e.message}")
+        }
+        return out
+    }
+
+    private fun readRemoteIcon(sbn: StatusBarNotification): Bitmap? = try {
+        val (ctx, group) = inflate(sbn) ?: null to null
+        var found: Bitmap? = null
+        if (ctx != null && group != null) walk(group) { v ->
+            if (found == null && v is ImageView && v.id > 0) {
+                val name = runCatching { ctx.resources.getResourceEntryName(v.id) }.getOrNull()
+                if (name == "right_icon" || name == "icon") found = v.drawable?.let { toBitmap(it) }
+            }
+        }
+        found
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun walk(v: View, f: (View) -> Unit) {
+        f(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i), f)
+    }
+
+    private fun toBitmap(d: Drawable): Bitmap? {
+        if (d is BitmapDrawable) return d.bitmap
+        val w = d.intrinsicWidth.takeIf { it > 0 } ?: return null
+        val h = d.intrinsicHeight.takeIf { it > 0 } ?: return null
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        d.setBounds(0, 0, w, h)
+        d.draw(c)
+        return b
+    }
+}

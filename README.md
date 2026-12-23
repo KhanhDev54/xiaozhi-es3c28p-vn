@@ -1,88 +1,95 @@
-# KenDev Xiaozhi · ES3C28P 2.8" (tiếng Việt)
+# KenDev HUD · HUD dẫn đường ô tô cho ES3C28P 2.8"
 
-Firmware trợ lý giọng nói Xiaozhi cho mạch **LCD Wiki ES3C28P** (ESP32-S3 N16R8, màn 2.8" IPS 320×240,
-cảm ứng điện dung FT6336G, loa ES8311), giao diện tiếng Việt kiểu ứng dụng.
+Biến mạch **LCD Wiki ES3C28P** (ESP32-S3 N16R8, màn 2.8" 320×240, cảm ứng FT6336G) thành màn HUD
+đặt trên taplo ô tô: hướng rẽ, khoảng cách, tên đường, giờ đến, tốc độ, giới hạn tốc độ, camera và
+cảnh báo theo biển báo Việt Nam. Có chế độ lật gương để phản chiếu lên kính lái.
 
-- Nền: [78/xiaozhi-esp32](https://github.com/78/xiaozhi-esp32) v2.5.3 (giấy phép MIT), cấu hình mạch lấy từ
-  board `quandong/esp32-s3-spi-2.8` của bản gốc.
-- Bản cũ (dựa trên fork ricky) vẫn giữ ở nhánh [`legacy-ricky`](https://github.com/KhanhDev54/xiaozhi-es3c28p-vn/tree/legacy-ricky).
+Dữ liệu dẫn đường đến từ **mọi app bản đồ** trên điện thoại:
 
-> Trạng thái: **đợt 1** (đang thử trên phần cứng). Các tính năng VietQR, báo biến động số dư, dẫn đường,
-> ảnh, nhạc… sẽ được thêm dần ở các đợt sau.
+| App bản đồ | Cách lấy | Hướng rẽ | Giới hạn tốc độ / camera |
+|---|---|---|---|
+| Google Maps | đọc thông báo (Android) | ✅ | ➖ (lấy thêm từ Waze Mod nếu đang chạy) |
+| Waze Mod (Android) | API dữ liệu của Waze Mod | ✅ | ✅ |
+| Waze tweak (iPhone) | HLP/1 qua BLE, có sẵn trong tweak | ✅ | ✅ |
+| Waze bản thường | đọc thông báo (Android) | ⚠️ thông báo của Waze thường ít chữ chỉ đường | ➖ |
+| VietMap Live | đọc thông báo (Android) | ⚠️ chưa thử trên máy thật | ➖ |
+| OsmAnd / OsmAnd+, Organic Maps, HERE WeGo, Sygic, Magic Earth, Petal Maps | đọc thông báo (Android) | ⚠️ chưa thử trên máy thật | ➖ |
+| App khác (Gofar…) | bật "nhận cả app dẫn đường khác" hoặc thêm tên gói app | ⚠️ tuỳ app | ➖ |
+
+✅ có · ⚠️ có cách đọc nhưng cần thử với thông báo thật · ➖ chưa có
+
+```
+Google Maps / Waze / VietMap / OsmAnd / …  ──thông báo──┐
+Waze Mod (Android)  ─────────API dữ liệu──────────────────┼─> app HUD Bridge ─┐
+GPS điện thoại  ──────────────────────────────────────────┘                   ├─BLE HLP/1─> ES3C28P
+Waze tweak (iPhone)  ─────────────────────────────────────────────────────────┘
+```
 
 ## 1. Nạp firmware
 
-1. Mở trang nạp: <https://khanhdev54.github.io/xiaozhi-es3c28p-vn/> bằng Chrome/Edge trên máy tính.
+1. Mở trang nạp <https://khanhdev54.github.io/xiaozhi-es3c28p-vn/> bằng Chrome/Edge trên máy tính.
 2. Cắm mạch bằng cáp USB-C có truyền dữ liệu, bấm **Kết nối**, chọn cổng COM.
-3. Chọn **KenDev 2.8" ES3C28P (cảm ứng)**, bật **Xoá toàn bộ flash** (lần đầu), bấm **Bắt đầu nạp**.
-4. Lần đầu bật: điện thoại vào Wi-Fi `KenDev-xxxx`, mở `192.168.4.1` để cài mạng (thẻ **Tùy chỉnh**:
-   thành phố thời tiết, âm lượng, giờ ban đêm).
+3. Chọn **KenDev HUD dẫn đường · ES3C28P 2.8"**, bật **Xoá toàn bộ flash** (lần đầu), bấm **Bắt đầu nạp**.
 
-Trang nạp còn có: **Xem log của mạch**, **Gỡ liên kết thiết bị** (lấy MAC + soạn email gửi Xiaozhi),
-**Sửa lỗi thiết bị** (mạch treo, cổng COM chập chờn).
+Hoặc nạp file `kendev-hud-es3c28p-full.bin` (mục Actions › artifact `firmware`) ở địa chỉ `0x0`.
+Cập nhật về sau qua Wi-Fi: HUD phát Wi-Fi `KenDevHUD-OTA`, chọn file `kendev-hud-es3c28p-ota.bin`.
 
-## 2. Lần đầu: cân chỉnh cảm ứng
+## 2. Cài app Android HUD Bridge
 
-Lần đầu khởi động, màn hình hiện **"Cân chỉnh cảm ứng"**: chạm vào vòng tròn vàng ở góc trên trái, rồi góc
-dưới phải. Làm lại bất cứ lúc nào: vuốt xuống ở màn hình chính → **Cảm ứng**, hoặc Menu → **Cài đặt**.
+1. Tải `HudBridge.apk` trên trang nạp (mục 4) và cài lên điện thoại.
+2. Mở app: **Cho phép đọc thông báo**, **Cho phép Bluetooth và vị trí**, rồi **Bắt đầu gửi sang HUD**.
+3. Mở app bản đồ bất kỳ và bắt đầu dẫn đường.
 
-## 3. Sử dụng
+Muốn thử khi chưa ra đường: tick **Chế độ mô phỏng** rồi bấm Bắt đầu.
+Nếu HUD hiện sai hướng với một app nào đó: bấm **Sao chép nhật ký** trong app và gửi lại, nhật ký có
+nguyên văn thông báo để bổ sung cách đọc.
 
-| Thao tác | Kết quả |
-|---|---|
-| Nói **"Sophia"** hoặc bấm nút **BOOT** | Bắt đầu / dừng trò chuyện |
-| Vuốt **trái/phải** ở màn hình chính | Đổi trang: Đồng hồ + thời tiết ↔ Lịch tháng (âm lịch) |
-| Vuốt **lên** | Mở **Menu ứng dụng** |
-| Vuốt **xuống** | Mở **Điều khiển**: âm lượng, độ sáng, cân chỉnh cảm ứng, khởi động lại |
-| Trong ứng dụng: vuốt **lên** / **xuống** | Về Menu / về màn hình chính |
+Dùng Waze Mod: bật **Dùng Waze Mod**, bấm **Cấp quyền Waze Mod** và đồng ý trong Waze. Khi vừa chạy
+Google Maps vừa chạy Waze Mod, app lấy chỉ đường của app đang dẫn đường và lấy giới hạn tốc độ, camera
+từ Waze Mod.
 
-Khi đang trò chuyện, giao diện trò chuyện hiện lên; nói xong vài giây máy tự về màn hình chính.
+## 3. Cấu trúc repo
 
-### Ứng dụng trong Menu
-
-| Ứng dụng | Nội dung |
-|---|---|
-| Chat | Bắt đầu trò chuyện |
-| FM | Radio VOV1, VOV2, VOV3, VOV5, VOV Giao thông HN/HCM, VOV Mekong; nút Dừng |
-| Lịch | Lịch tháng có ngày âm, can chi, giờ hoàng đạo |
-| Thời tiết | Hiện tại, cảm giác, độ ẩm, AQI, dự báo 3–4 ngày (Open-Meteo) |
-| Báo thức | Danh sách báo thức, hẹn giờ đang chạy, nút tắt chuông |
-| Giá vàng | Giá vàng SJC hôm nay (từ website SJC) |
-| Hệ thống | Wi-Fi, IP, RAM, thời gian chạy, phiên bản |
-| Cài đặt | Hướng dẫn đổi Wi-Fi, cân chỉnh cảm ứng |
-
-### Hỏi bằng giọng nói
-
-Thời tiết, tin tức (VnExpress), giá vàng SJC, tỷ giá Vietcombank, radio VOV, báo thức / hẹn giờ,
-âm lịch / can chi / giờ hoàng đạo, chế độ ban đêm.
-
-## 4. Phần cứng
-
-| Thành phần | Chân |
-|---|---|
-| Màn ILI9341V (SPI) | CS 10, MOSI 11, SCK 12, DC 46, đèn nền 45 |
-| Cảm ứng FT6336G (I2C 0x38) | SDA 16, SCL 15, RST 18, INT 17 |
-| ES8311 (I2S) | MCLK 4, BCLK 5, DIN 6, WS 7, DOUT 8; I2C chung; PA bật mức thấp GPIO1 |
-| LED RGB WS2812 | GPIO42 |
-| Nút BOOT | GPIO0 |
-
-## 5. Dành cho người phát triển
-
-```bash
-python scripts/build.py es3c28p-kendev --name es3c28p-kendev --language vi-VN --wake-word wn9_sophia_tts
+```
+firmware/   Firmware ESP-IDF cho ES3C28P (LVGL, NimBLE, OTA, Wi-Fi) — nền wazehud-esp32
+android/    App Android HUD Bridge (Kotlin, không thư viện ngoài)
+web/        Trang nạp firmware qua trình duyệt (esptool-js) + tải APK
+sim/        Simulator giao diện chạy trên máy tính (SDL2)
+test/host/  Test giải mã HLP/1, cảnh báo, logic giao diện trên máy tính
+tools/      Thiết bị BLE giả, codec HLP, chuyển ảnh/font
+docs/       PROTOCOL.md (HLP/1), PORTING.md (thêm board)
 ```
 
-| Tệp | Nội dung |
-|---|---|
-| `main/boards/es3c28p-kendev/es3c28p_kendev_board.cc` | Khởi tạo mạch, cảm ứng (LVGL input), công cụ MCP |
-| `main/boards/es3c28p-kendev/launcher.*` | Giao diện: màn hình chính, menu, ứng dụng, điều khiển, cân chỉnh cảm ứng |
-| `main/boards/es3c28p-kendev/touch_cal.*`, `ft6336_touch.*` | Driver FT6336 và quy đổi toạ độ |
-| `main/boards/es3c28p-kendev/weather_icon.*` | Biểu tượng thời tiết vẽ bằng LVGL |
-| `main/boards/es3c28p-kendev/info_services.*` | Thời tiết, tin tức, giá vàng, tỷ giá |
-| `third_party/esp-wifi-connect` | Trang cài Wi-Fi tiếng Việt (bản sửa của 78/esp-wifi-connect, MIT) |
-| `web/` | Trang nạp firmware (GitHub Pages) |
+## 4. Build
 
-## 6. Nguồn gốc & giấy phép
+Firmware (ESP-IDF ≥ 5.5, đã kiểm với v6.1):
 
-MIT, theo bản gốc 78/xiaozhi-esp32 (xem `LICENSE`, `README_upstream.md`). Dữ liệu: Open-Meteo, VnExpress RSS,
-website SJC và Vietcombank — chỉ để tham khảo.
+```bash
+cd firmware
+idf.py set-target esp32s3
+idf.py build flash monitor
+```
+
+App Android (JDK 17, Android SDK 35):
+
+```bash
+cd android
+./gradlew testDebugUnitTest assembleRelease
+```
+
+GitHub Actions (`.github/workflows/build.yml`) build cả hai, chạy test, và khi push lên `main` thì
+đăng trang nạp + firmware + APK lên GitHub Pages.
+
+## 5. Bản Xiaozhi cũ
+
+Firmware trợ lý giọng nói Xiaozhi trước đây vẫn còn trong lịch sử git của nhánh `main`
+(commit `8efc7c6`) và nhánh `legacy-ricky`.
+
+## Ghi nhận và giấy phép
+
+- Firmware, simulator, test, công cụ: nền từ [hanguyenNEU/wazehud-esp32](https://github.com/hanguyenNEU/wazehud-esp32) (MIT).
+- Đọc thông báo Google Maps: tham khảo [maisonsmd/esp32-google-maps](https://github.com/maisonsmd/esp32-google-maps) (MIT).
+- API dữ liệu Waze Mod: theo [phucdt1234/Vietnav-companion-app](https://github.com/phucdt1234/Vietnav-companion-app) (MIT).
+
+Mã nguồn: [MIT](LICENSE). Font, ảnh, icon giữ license gốc: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Miễn trừ trách nhiệm: [DISCLAIMER.md](DISCLAIMER.md). Chỉ thao tác thiết bị và app khi xe đã dừng.

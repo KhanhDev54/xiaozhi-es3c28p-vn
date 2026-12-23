@@ -1,4 +1,4 @@
-// Xiaozhi 2.8" web flasher — esptool-js over Web Serial
+// KenDev HUD web flasher — esptool-js over Web Serial
 import { ESPLoader, Transport } from "https://unpkg.com/esptool-js@0.5.7/bundle.js";
 
 const $ = (id) => document.getElementById(id);
@@ -84,7 +84,7 @@ function refreshButtons() {
 // Both repos publish to https://<user>.github.io/<repo>/ (same origin), so this page can
 // list the firmware of every board. Own repo first, then the others.
 const SOURCES = [
-  { repo: "xiaozhi-es3c28p-vn", board: "ESP32-S3 2.8\" cảm ứng (ES3C28P, 16MB)" },
+  { repo: "xiaozhi-es3c28p-vn", board: "HUD dẫn đường · ESP32-S3 2.8\" ES3C28P (16MB)" },
   { repo: "xiaozhi-s3zero-oled-vn", board: "ESP32-S3 Zero + OLED 0.96\" (4MB)" },
 ];
 
@@ -352,7 +352,7 @@ function monInit() {
   monEls.save.addEventListener("click", () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([mon.text], { type: "text/plain" }));
-    a.download = `xiaozhi-log-${Date.now()}.txt`;
+    a.download = `hud-log-${Date.now()}.txt`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   });
@@ -407,6 +407,7 @@ async function readMac() {
   }
 }
 function unbindInit() {
+  if (!$("btnReadMac")) return; // trang HUD không có mục gỡ liên kết Xiaozhi
   $("btnReadMac").addEventListener("click", readMac);
   $("btnGmail").addEventListener("click", () => {
     const m = unbindMail(); if (!m) return;
