@@ -100,6 +100,10 @@ class MainActivity : Activity() {
             isChecked = Prefs.wazeModEnabled(this@MainActivity)
             setOnCheckedChangeListener { _, v -> Prefs.setWazeModEnabled(this@MainActivity, v) }
         }
+        val vietmapReader = Button(this).apply {
+            text = "Bật đọc màn hình / bong bóng VietMap Live (Trợ năng)"
+            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }
         val osm = CheckBox(this).apply {
             text = "Lấy giới hạn tốc độ + camera từ OpenStreetMap khi app bản đồ không có (gửi vị trí gần đúng tới máy chủ Overpass; dữ liệu VN có thể thiếu)"
             isChecked = Prefs.osmLimits(this@MainActivity)
@@ -153,6 +157,7 @@ class MainActivity : Activity() {
         root.addView(saveExtra)
         root.addView(wazeMod)
         root.addView(wazeConsent)
+        root.addView(vietmapReader)
         root.addView(label("Tuỳ chọn (áp dụng khi bấm Bắt đầu lại)"))
         root.addView(osm)
         root.addView(autoStart)
@@ -209,6 +214,7 @@ class MainActivity : Activity() {
         sources.text = buildString {
             appendLine("Đang nhận: ${active.ifEmpty { listOf("chưa có") }.joinToString()}")
             appendLine("Waze Mod: ${NavBus.wazeModStatus}")
+            appendLine("Đọc VietMap Live (Trợ năng): ${if (vn.hudbridge.service.VietMapReaderService.connected) "đang bật" else "chưa bật"}")
             append("Đã cài: ")
             val installed = NavSources.KNOWN.filter { isInstalled(it.packageName) }.map { it.label }.distinct()
             append(installed.ifEmpty { listOf("không thấy app bản đồ nào trong danh sách") }.joinToString())
@@ -242,7 +248,7 @@ class MainActivity : Activity() {
 
     private fun copyDebug() {
         val text = "== Thông báo ==\n${NavBus.lastRawNotification}\n\n== Gửi ==\n${NavBus.lastSentLine}\n\n" +
-            "== Nhật ký ==\n${NavBus.logText()}"
+            "== Màn hình VietMap Live ==\n${NavBus.lastVietMapTree}\n\n== Nhật ký ==\n${NavBus.logText()}"
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("hud", text))
         Toast.makeText(this, "Đã sao chép", Toast.LENGTH_SHORT).show()
     }

@@ -35,26 +35,35 @@ class SourceMixer(
         val waze = fresh[WAZE_MOD]
         val nav = when {
             waze != null && waze.navigating && now - waze.at < extraStaleMs -> waze
-            else -> fresh.values.filter { it.navigating && it !== waze }.maxByOrNull { it.at }
+            else -> fresh.filter { (k, e) -> e.navigating && k !in EXTRA_SOURCES }.values.maxByOrNull { it.at }
                 ?: waze?.takeIf { it.navigating }
         }
-        val extra = waze?.takeIf { now - it.at < extraStaleMs }?.info
+        // Nguồn phụ cho giới hạn tốc độ / cảnh báo: Waze Mod trước, rồi màn hình VietMap Live.
+        val extras = EXTRA_SOURCES.mapNotNull { fresh[it] }.filter { now - it.at < extraStaleMs }
+        val extraLimit = extras.firstNotNullOfOrNull { it.info.limitKmh }
+        val extraAlerts = extras.map { it.info.alerts }.firstOrNull { it.isNotEmpty() } ?: emptyList()
+        val extraSpeed = extras.firstNotNullOfOrNull { it.info.speedKmh }
         if (nav == null) {
-            // Không dẫn đường: vẫn gửi giới hạn tốc độ / cảnh báo nếu Waze Mod có.
-            return Picked(extra, false, waze?.at ?: 0L)
-        }
-        var info = nav.info
-        if (extra != null && info !== extra) {
-            info = info.copy(
-                limitKmh = info.limitKmh ?: extra.limitKmh,
-                alerts = info.alerts.ifEmpty { extra.alerts },
-                speedKmh = info.speedKmh ?: extra.speedKmh,
+            // Không dẫn đường: vẫn gửi giới hạn tốc độ / cảnh báo nếu nguồn phụ có.
+            val first = extras.firstOrNull() ?: return Picked(null, false, 0L)
+            return Picked(
+                first.info.copy(limitKmh = extraLimit, alerts = extraAlerts, speedKmh = extraSpeed),
+                false, first.at,
             )
         }
+        var info = nav.info
+        info = info.copy(
+            limitKmh = info.limitKmh ?: extraLimit,
+            alerts = info.alerts.ifEmpty { extraAlerts },
+            speedKmh = info.speedKmh ?: extraSpeed,
+        )
         return Picked(info, true, nav.at)
     }
 
     companion object {
         const val WAZE_MOD = "waze-mod"
+        /** Giới hạn tốc độ / cảnh báo đọc từ cửa sổ VietMap Live qua dịch vụ Trợ năng. */
+        const val VIETMAP_SCREEN = "vietmap-screen"
+        private val EXTRA_SOURCES = listOf(WAZE_MOD, VIETMAP_SCREEN)
     }
 }

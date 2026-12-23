@@ -16,6 +16,7 @@ object NavSources {
         NavSource("com.waze", "Waze", true),
         NavSource("vn.vietmap.vietmaplive", "VietMap Live", false),
         NavSource("com.vietmap.live", "VietMap Live", false),
+        NavSource("vn.vietmap.live", "VietMap Live", false),
         NavSource("net.osmand", "OsmAnd", true),
         NavSource("net.osmand.plus", "OsmAnd+", true),
         NavSource("app.organicmaps", "Organic Maps", true),

@@ -26,6 +26,7 @@ KenDev HUD dùng cả ba cách đầu: firmware nói HLP/1 (Waze tweak/Waze Mod 
 | API dữ liệu Waze Mod: giới hạn tốc độ, camera, cảnh báo | Vietnav-companion-app | ✅ `WazeModClient.kt` |
 | Gộp nguồn: chỉ đường từ app này, camera từ app kia | jdmarshall95/atenboro-nav (ưu tiên AIDL ~10 giây rồi mới dùng thông báo), sunlixWhyNotAvailable/byd-hud | ✅ `SourceMixer.kt` |
 | Cơ sở dữ liệu camera và giới hạn tốc độ tra theo vị trí + hướng đi | WARMW00D/HUD-VAG (camera DB, lọc theo hướng), borconi/wirelessaamanipulator (camera GATSO mở) | ✅ lấy từ OpenStreetMap qua Overpass, tắt sẵn, bật trong app (`OsmRoads.kt`) |
+| Đọc màn hình / bong bóng nổi VietMap Live bằng Trợ năng (giới hạn tốc độ, camera, biển cấm) | [leolionart/AADisplay-DuoScreen](https://github.com/leolionart/AADisplay-DuoScreen) (`VietmapSource.kt`), [tuanha2002/Hudrelay2.0](https://github.com/tuanha2002/Hudrelay2.0) (`speed_limit_sign`) | ✅ `VietMapReaderService.kt` + `VietMapScreenParser.kt`; tên view là ước đoán, app ghi cây giao diện vào nhật ký để chỉnh |
 | Ngưỡng vượt tốc chỉnh được | WARMW00D (0–100 km/h), vuduyhung94/mzd-6-vietmap (+4 km/h) | ✅ mặc định 3 km/h |
 | Tự bật khi bắt đầu dẫn đường, tự kết nối lại | Garminuino, RideLink | ✅ tự bật dịch vụ khi có thông báo dẫn đường; BLE tự tìm lại khi mất kết nối |
 | Chế độ mô phỏng đi qua mọi kiểu rẽ | RideLink ("demo navigation through every turn type"), wazehud `fake_esp32.py --demo` | ✅ có cả trên app và công cụ PC |
@@ -46,7 +47,11 @@ KenDev HUD dùng cả ba cách đầu: firmware nói HLP/1 (Waze tweak/Waze Mod 
    Android có menu này không.
 4. **Tương thích app Chronos** (fbiego/ChronosESP32; chronos-navio dùng thư viện này, MIT — giấy phép thư viện cần kiểm lại): người dùng chỉ cần cài Chronos, không cần HUD Bridge.
 5. **Mũi tên động, thanh tiến độ tới chỗ rẽ, tiếng bíp khi gặp camera** (WARMW00D v31).
-6. **Làn đường cho Google Maps**: byd-hud lấy được làn nhờ bản Google Maps vá (ReVanced). Thông báo thường
+6. **Chụp màn hình VietMap / bản đồ rồi vẽ lại lên HUD** (MediaProjection): hiện đúng hình bong bóng hoặc một
+   vùng bản đồ. Cần kênh ảnh trong firmware (như mục 1) và người dùng phải đồng ý chia sẻ màn hình mỗi lần.
+   Bộ dữ liệu camera/biển báo VN đóng gói sẵn như [DangLamTung/navbridge](https://github.com/DangLamTung/navbridge)
+   (8.600+ camera, 48.600+ biển) cũng là hướng hay, nhưng cần rõ nguồn và giấy phép dữ liệu.
+7. **Làn đường cho Google Maps**: byd-hud lấy được làn nhờ bản Google Maps vá (ReVanced). Thông báo thường
    không có làn.
 
 ## 4. Đã cân nhắc và không làm

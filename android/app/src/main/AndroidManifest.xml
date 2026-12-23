@@ -29,6 +29,7 @@
         <package android:name="com.waze" />
         <package android:name="vn.vietmap.vietmaplive" />
         <package android:name="com.vietmap.live" />
+        <package android:name="vn.vietmap.live" />
         <package android:name="net.osmand" />
         <package android:name="net.osmand.plus" />
         <package android:name="app.organicmaps" />
@@ -65,6 +66,19 @@
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
+        </service>
+
+        <service
+            android:name=".service.VietMapReaderService"
+            android:exported="true"
+            android:label="@string/vietmap_reader_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/vietmap_reader" />
         </service>
 
         <service
