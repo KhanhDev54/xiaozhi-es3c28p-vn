@@ -46,7 +46,7 @@ class SourceMixer(
             else -> fresh.filter { (k, e) -> e.navigating && k !in EXTRA_SOURCES }.values.maxByOrNull { it.at }
                 ?: waze?.takeIf { it.navigating && now - it.at < wazeNavStaleMs }
         }
-        // Nguồn phụ cho giới hạn tốc độ / cảnh báo: Waze Mod trước, rồi widget VietMap Live, rồi màn hình VietMap Live.
+        // Nguồn phụ cho giới hạn tốc độ / cảnh báo: Waze Mod trước, rồi widget, bong bóng, màn hình VietMap Live.
         val extras = EXTRA_SOURCES.mapNotNull { fresh[it] }.filter { now - it.at < extraStaleMs }
         val extraLimit = extras.firstNotNullOfOrNull { it.info.limitKmh }
         val extraAlerts = extras.map { it.info.alerts }.firstOrNull { it.isNotEmpty() } ?: emptyList()
@@ -74,6 +74,8 @@ class SourceMixer(
         const val VIETMAP_SCREEN = "vietmap-screen"
         /** Giới hạn tốc độ / cảnh báo đọc từ widget VietMap Live mà HUD Bridge tự gắn. */
         const val VIETMAP_WIDGET = "vietmap-widget"
-        private val EXTRA_SOURCES = listOf(WAZE_MOD, VIETMAP_WIDGET, VIETMAP_SCREEN)
+        /** Giới hạn tốc độ / cảnh báo đọc từ ảnh bong bóng nổi của VietMap Live. */
+        const val VIETMAP_BUBBLE = "vietmap-bubble"
+        private val EXTRA_SOURCES = listOf(WAZE_MOD, VIETMAP_WIDGET, VIETMAP_BUBBLE, VIETMAP_SCREEN)
     }
 }

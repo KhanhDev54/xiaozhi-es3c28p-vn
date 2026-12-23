@@ -12,7 +12,7 @@ Dữ liệu dẫn đường đến từ **mọi app bản đồ** trên điện 
 | Waze Mod (Android) | API dữ liệu của Waze Mod | ✅ | ✅ |
 | Waze tweak (iPhone) | HLP/1 qua BLE, có sẵn trong tweak | ✅ | ✅ |
 | Waze bản thường | đọc thông báo (Android) | ⚠️ thông báo của Waze thường ít chữ chỉ đường | ➖ |
-| VietMap Live | đọc thông báo + gắn widget Cảnh báo + đọc màn hình / bong bóng qua Trợ năng (Android) | ⚠️ chưa thử trên máy thật | ⚠️ giới hạn tốc độ và 2 cảnh báo phía trước đọc từ widget VietMap; cấm vượt, khu dân cư… đọc từ màn hình (chưa thử trên máy thật) |
+| VietMap Live | đọc thông báo + đọc bong bóng nổi từ ảnh chụp màn hình (Android 11+) | ⚠️ chưa thử trên máy thật | ⚠️ giới hạn tốc độ, 2 cảnh báo phía trước, cấm vượt (chưa thử trên máy thật) |
 | OsmAnd / OsmAnd+, Organic Maps, HERE WeGo, Sygic, Magic Earth, Petal Maps | đọc thông báo (Android) | ⚠️ chưa thử trên máy thật | ➖ |
 | App khác (Gofar…) | bật "nhận cả app dẫn đường khác" hoặc thêm tên gói app | ⚠️ tuỳ app | ➖ |
 
@@ -74,15 +74,17 @@ vào **Cài đặt › Ứng dụng › HUD Bridge › ⋮ › Cho phép cài đ
 Giới hạn từ app bản đồ thường là giới hạn cho ô tô, app không tự đổi sang luật riêng của xe máy. Muốn chặt hơn thì
 điền **Tốc độ tối đa của mình**: HUD dùng số nhỏ hơn giữa số này và biển báo.
 
-Dùng VietMap Live để có giới hạn tốc độ / camera, có hai cách (có thể bật cả hai):
+Dùng VietMap Live để có giới hạn tốc độ / camera:
 
-1. **Gắn widget (khuyên dùng):** bấm **Cài đặt › Gắn widget Cảnh báo**, chọn widget "Cảnh báo" và
-   cho phép. HUD Bridge tự giữ widget này (không cần đặt ra màn hình chính) và đọc giới hạn tốc độ, tốc độ,
-   hai cảnh báo phía trước. Cách này học từ bong bóng tốc độ của TomJerry Auto, không cần quyền Trợ năng.
-   Biểu tượng cảnh báo trong widget là hình ảnh nên app chưa phân biệt được loại (camera, đèn đỏ…):
-   biển tốc độ phía trước hiện đúng số, còn các loại khác tạm hiện là "cảnh báo" kèm khoảng cách.
-2. **Đọc màn hình / bong bóng qua Trợ năng:** bấm **Cài đặt › Bật đọc màn hình và bong bóng** rồi bật
-   **HUD Bridge: đọc VietMap Live** trong Trợ năng. App chỉ đọc chữ trên cửa sổ VietMap Live.
+1. **Đọc bong bóng (VietMap 3.4.4 trở lên):** bản này đã bỏ hết widget màn hình chính, chỉ còn bong bóng nổi.
+   Bật bong bóng dạng 2×2 trong VietMap, vào **Cài đặt › Đọc bong bóng VietMap** của HUD Bridge rồi bật
+   **HUD Bridge: đọc VietMap Live** trong Trợ năng. Cần Android 11 trở lên và màn hình điện thoại phải sáng.
+   App đọc được giới hạn tốc độ, hai cảnh báo phía trước (biển tốc độ, camera, camera đèn đỏ, cấm rẽ, thu phí,
+   đường sắt, khu dân cư…) và biển cấm vượt đang có hiệu lực. Hình lạ hiện là "cảnh báo" kèm khoảng cách.
+   Trong lúc gửi sang HUD, app chụp màn hình mỗi giây để tìm bong bóng. Ảnh có cả app đang mở, nhưng chỉ xử lý trong
+   bộ nhớ máy, không lưu và không gửi đi.
+2. **Đọc chữ trên màn hình VietMap:** khi VietMap mở toàn màn hình, cùng dịch vụ Trợ năng ở trên đọc chữ trong app.
+3. **Gắn widget (VietMap cũ hơn 3.4.4):** nút **Gắn widget Cảnh báo** chỉ hiện khi bản VietMap trên máy còn widget.
 
 Có thể vừa dẫn đường bằng Google Maps vừa để VietMap chạy nền để lấy cảnh báo.
 

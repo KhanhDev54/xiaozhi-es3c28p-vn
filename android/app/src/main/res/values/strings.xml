@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">HUD Bridge</string>
-    <string name="vietmap_reader_desc">Chỉ đọc chữ trên cửa sổ và bong bóng nổi của VietMap Live (giới hạn tốc độ, camera, biển cấm) để hiện lên HUD. Không đọc app khác, không gửi dữ liệu ra ngoài điện thoại.</string>
+    <string name="vietmap_reader_desc">Lấy giới hạn tốc độ và cảnh báo của VietMap Live để hiện lên HUD. Khi bạn bật \"Đọc bong bóng VietMap\" trong app, HUD Bridge chụp màn hình mỗi giây trong lúc gửi sang HUD để tìm bong bóng; ảnh có cả app đang mở, nhưng chỉ xử lý trong bộ nhớ máy, không lưu và không gửi đi.</string>
     <string name="vietmap_reader_label">HUD Bridge: đọc VietMap Live</string>
 </resources>

@@ -18,8 +18,10 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import vn.hudbridge.R
 import vn.hudbridge.core.HudSetting
 import vn.hudbridge.core.NavSources
+import vn.hudbridge.service.BubbleCapture
 import vn.hudbridge.service.HudService
 import vn.hudbridge.service.NavBus
 import vn.hudbridge.service.Prefs
@@ -66,10 +68,20 @@ class SettingsActivity : Activity() {
         val vm = ui.card(root, "VietMap Live")
         vietmap = ui.text("", 14f, Ui.DIM)
         vm.addView(vietmap)
-        ui.add(vm, ui.button("Gắn widget Cảnh báo (khuyên dùng)") { pickVietMapWidget() })
-        ui.add(vm, ui.button("Bật đọc màn hình và bong bóng (Trợ năng)") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        })
+        ui.switch(
+            vm, "Đọc bong bóng VietMap",
+            "Dùng cho VietMap 3.4.4 trở lên, bản đã bỏ widget. Trong lúc gửi sang HUD, app chụp màn hình mỗi giây để đọc " +
+                "bong bóng. Ảnh chỉ xử lý trong máy, không lưu, không gửi đi. Cần Android 11 và màn hình phải sáng.",
+            Prefs.bubbleEnabled(this),
+        ) {
+            Prefs.setBubbleEnabled(this, it)
+            if (it && !VietMapReaderService.connected) openAccessibility()
+        }
+        ui.add(vm, ui.button("Mở cài đặt Trợ năng") { openAccessibility() })
+        // VietMap từ 3.4.4 không còn widget nào để gắn.
+        if (VietMapWidget.providers(this).isNotEmpty()) {
+            ui.add(vm, ui.button("Gắn widget Cảnh báo (VietMap bản cũ)") { pickVietMapWidget() })
+        }
 
         val maps = ui.card(root, "App bản đồ")
         sources = ui.text("", 14f, Ui.DIM)
@@ -212,9 +224,21 @@ class SettingsActivity : Activity() {
         sources.text = "Đã cài: ${installed.joinToString().ifEmpty { "không thấy app nào trong danh sách" }}\n" +
             "Waze Mod: ${NavBus.wazeModStatus}"
         val widget = if (!HudService.running && VietMapWidget.isBound(this)) "đã gắn, đọc khi bấm Bắt đầu" else VietMapWidget.status
-        vietmap.text = "Widget: $widget\nTrợ năng: ${if (VietMapReaderService.connected) "đang bật" else "chưa bật"}"
+        val bubble = when {
+            !Prefs.bubbleEnabled(this) -> "đang tắt"
+            !VietMapReaderService.connected -> "chờ bật Trợ năng"
+            !HudService.running -> "đọc khi bấm Bắt đầu"
+            else -> BubbleCapture.status
+        }
+        vietmap.text = "Bong bóng: $bubble\nTrợ năng: ${if (VietMapReaderService.connected) "đang bật" else "chưa bật"}" +
+            if (VietMapWidget.providers(this).isEmpty()) "" else "\nWidget: $widget"
         raw.text = NavBus.lastRawNotification
         log.text = NavBus.logText()
+    }
+
+    private fun openAccessibility() {
+        Toast.makeText(this, "Bật \"${getString(R.string.vietmap_reader_label)}\"", Toast.LENGTH_LONG).show()
+        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
 
     private fun isInstalled(pkg: String) = try {

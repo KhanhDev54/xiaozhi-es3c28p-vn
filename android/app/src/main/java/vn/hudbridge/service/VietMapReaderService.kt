@@ -10,10 +10,12 @@ import vn.hudbridge.core.SourceMixer
 import vn.hudbridge.core.VietMapScreenParser
 
 /**
- * Dịch vụ Trợ năng đọc cửa sổ VietMap Live, kể cả bong bóng nổi khi VietMap
- * chạy nền, để lấy giới hạn tốc độ và cảnh báo (camera, cấm vượt, khu dân cư…).
- * Người dùng phải tự bật trong Cài đặt › Trợ năng. Chỉ đọc cửa sổ của các gói
- * VietMap Live, không đọc app khác.
+ * Dịch vụ Trợ năng lấy giới hạn tốc độ và cảnh báo của VietMap Live. Người dùng phải tự bật trong
+ * Cài đặt › Trợ năng. Có hai cách, tuỳ VietMap đang hiện thế nào:
+ *
+ * - VietMap mở toàn màn hình: đọc chữ trong cửa sổ của VietMap, không đọc cửa sổ app khác.
+ * - VietMap chạy nền: bong bóng nổi là cửa sổ không chạm được nên Android không cho dịch vụ thấy chữ trong đó.
+ *   Nếu người dùng bật thêm "Đọc bong bóng VietMap", [BubbleCapture] chụp màn hình mỗi giây để đọc.
  */
 class VietMapReaderService : AccessibilityService() {
 
@@ -30,10 +32,16 @@ class VietMapReaderService : AccessibilityService() {
     private var lastScan = 0L
     private var lastDump = 0L
     private var lastSummary = ""
+    private val bubble by lazy { BubbleCapture(this) }
 
     private val periodic = object : Runnable {
         override fun run() {
-            if (HudService.running) scan() // không quét khi HUD không chạy, đỡ tốn pin
+            if (HudService.running) { // không đọc khi HUD không chạy, đỡ tốn pin
+                scan()
+                bubble.tick()
+            } else {
+                bubble.stop()
+            }
             main.postDelayed(this, SCAN_MS)
         }
     }
@@ -53,6 +61,7 @@ class VietMapReaderService : AccessibilityService() {
 
     override fun onDestroy() {
         connected = false
+        bubble.close()
         main.removeCallbacks(periodic)
         NavBus.end(SourceMixer.VIETMAP_SCREEN)
         super.onDestroy()

@@ -46,6 +46,10 @@ object Prefs {
     fun tripLog(ctx: Context) = sp(ctx).getString("trip_log", "") ?: ""
     fun setTripLog(ctx: Context, v: String) = sp(ctx).edit().putString("trip_log", v).apply()
 
+    /** Đọc bong bóng VietMap bằng ảnh chụp màn hình; tắt cho tới khi người dùng tự bật. */
+    fun bubbleEnabled(ctx: Context) = sp(ctx).getBoolean("vm_bubble", false)
+    fun setBubbleEnabled(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("vm_bubble", v).apply()
+
     /** Mã widget VietMap Live đã gắn (0 = chưa gắn). */
     fun vietmapWidgetId(ctx: Context) = sp(ctx).getInt("vm_widget_id", 0)
     fun setVietmapWidgetId(ctx: Context, v: Int) = sp(ctx).edit().putInt("vm_widget_id", v).apply()
