@@ -30,7 +30,8 @@ KenDev HUD dùng cả ba cách đầu: firmware nói HLP/1 (Waze tweak/Waze Mod 
 | Tự bật khi bắt đầu dẫn đường, tự kết nối lại | Garminuino, RideLink | ✅ tự bật dịch vụ khi có thông báo dẫn đường; BLE tự tìm lại khi mất kết nối |
 | Chế độ mô phỏng đi qua mọi kiểu rẽ | RideLink ("demo navigation through every turn type"), wazehud `fake_esp32.py --demo` | ✅ có cả trên app và công cụ PC |
 | Trạng thái rõ ràng: chưa kết nối / không có tuyến / đang tính lại | pigro141, tunghuynh/ESP32S3-HUB-Sygic | ✅ firmware wazehud đã có; app gửi `nav=0` và câu "đang tính lại" |
-| Lật gương lên kính lái, OTA qua Wi-Fi, file full/ota tách riêng | wazehud, ShindouAris, quangdo92 | ✅ có trong firmware nền |
+| OTA qua Wi-Fi, file full/ota tách riêng, xoay màn 180° | wazehud, ShindouAris, quangdo92 | ✅ có trong firmware nền |
+| Lật gương để chiếu lên kính lái | duyhpe/waze_hud_esp32s3, ShindouAris, WARMW00D (`HUD_LCD_MIRROR_X`) | ➖ firmware nền chưa có, nên làm tiếp |
 
 ## 3. Ý hay, chưa làm (đề xuất bước sau)
 

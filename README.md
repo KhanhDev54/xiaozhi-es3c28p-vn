@@ -2,7 +2,7 @@
 
 Biến mạch **LCD Wiki ES3C28P** (ESP32-S3 N16R8, màn 2.8" 320×240, cảm ứng FT6336G) thành màn HUD
 đặt trên taplo ô tô: hướng rẽ, khoảng cách, tên đường, giờ đến, tốc độ, giới hạn tốc độ, camera và
-cảnh báo theo biển báo Việt Nam. Có chế độ lật gương để phản chiếu lên kính lái.
+cảnh báo theo biển báo Việt Nam. Có xoay màn 180° (chưa có chế độ lật gương để chiếu lên kính lái).
 
 Dữ liệu dẫn đường đến từ **mọi app bản đồ** trên điện thoại:
 
