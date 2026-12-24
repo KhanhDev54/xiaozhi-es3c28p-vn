@@ -119,9 +119,7 @@ class MainActivity : Activity() {
         val state = NavBus.lastState
         speed.text = state?.speedKmh?.toString() ?: "--"
         speed.setTextColor(
-            if (state?.speedKmh != null && state.limitKmh != null &&
-                state.speedKmh > state.limitKmh + state.overToleranceKmh
-            ) Ui.RED else Ui.TEXT,
+            if (state?.over == true) Ui.RED else if (state?.near == true) Ui.AMBER else Ui.TEXT,
         )
         limit.text = "km/h" + (state?.limitKmh?.let { " · giới hạn $it" } ?: "")
         next.text = state?.let { TurnText.describe(it) }

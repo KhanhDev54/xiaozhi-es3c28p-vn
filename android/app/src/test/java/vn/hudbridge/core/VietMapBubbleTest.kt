@@ -52,6 +52,14 @@ class VietMapBubbleTest {
         assertNull(reader.read(frame("map-only"))) // bong bóng đóng thì không đọc tiếp ở chỗ cũ
     }
 
+    @Test fun newLimitNeedsTwoEqualReads() {
+        val reader = VietMapBubbleReader()
+        assertNull(reader.readSteady(frame("normal"))!!.limitKmh)
+        assertEquals(60, reader.readSteady(frame("normal"))!!.limitKmh)
+        assertEquals(60, reader.readSteady(frame("no-limit"))!!.limitKmh)
+        assertNull(reader.readSteady(frame("no-limit"))!!.limitKmh)
+    }
+
     @Test fun everyKnownIconMatchesItself() {
         val rows = BUBBLE_ICONS.lines().filter { it.isNotBlank() }.map { it.split(' ') }
         for ((kind, name, print) in rows) assertEquals(name, kind.toInt(), BubbleIcons.match(print))

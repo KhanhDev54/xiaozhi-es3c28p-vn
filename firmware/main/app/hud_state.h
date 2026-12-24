@@ -196,5 +196,15 @@ static inline bool hud_over_limit(const hud_state_t *state)
         || (!state->over_present && state->limit > 0 && state->speed > state->limit);
 }
 
+/* Còn cách giới hạn từ chừng này km/h trở xuống thì tô vàng. App HUD Bridge dùng
+   cùng mốc (HudState.near). */
+#define HUD_NEAR_LIMIT_KMH 5
+
+static inline bool hud_near_limit(const hud_state_t *state)
+{
+    return state->limit > 0 && state->speed > 0
+        && state->speed >= state->limit - HUD_NEAR_LIMIT_KMH && !hud_over_limit(state);
+}
+
 /* Quãng đường còn lại tính bằng mét, đã ưu tiên `rm` hơn `rkm`. */
 int hud_remaining_metres(const hud_state_t *state);

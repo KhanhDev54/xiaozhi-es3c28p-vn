@@ -133,6 +133,8 @@ class SettingsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Vừa quay lại từ hộp cấp quyền Waze Mod: để dịch vụ kết nối lại ngay.
+        if (HudService.running && Permissions.granted(this)) runCatching { HudService.start(this, false) }
         main.post(refresh)
     }
 
@@ -249,10 +251,25 @@ class SettingsActivity : Activity() {
     }
 
     private fun requestWazeMod() {
+        val hosts = WazeModClient.hosts(this)
+        when (hosts.size) {
+            0 -> Toast.makeText(this, "Chưa thấy Waze Mod V14 trở lên. Waze trên CH Play không dùng được.", Toast.LENGTH_LONG).show()
+            1 -> askWazeMod(hosts[0].packageName)
+            else -> AlertDialog.Builder(this)
+                .setTitle("Dùng bản Waze Mod nào?")
+                .setItems(hosts.map { "${it.applicationInfo.loadLabel(packageManager)} (${it.packageName})" }.toTypedArray()) { _, i ->
+                    askWazeMod(hosts[i].packageName)
+                }
+                .show()
+        }
+    }
+
+    private fun askWazeMod(pkg: String) {
+        Prefs.setWazeModPackage(this, pkg)
         try {
-            startActivity(Intent(WazeModClient.REQUEST_ACCESS_ACTION).setPackage(WazeModClient.WAZE_PACKAGE))
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "Máy chưa cài Waze Mod", Toast.LENGTH_LONG).show()
+            startActivity(Intent(WazeModClient.REQUEST_ACCESS_ACTION).setPackage(pkg))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Không mở được hộp hỏi quyền. Mở Waze Mod một lần rồi thử lại.", Toast.LENGTH_LONG).show()
         }
     }
 

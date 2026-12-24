@@ -57,6 +57,7 @@ vào **Cài đặt › Ứng dụng › HUD Bridge › ⋮ › Cho phép cài đ
 | Mục | Tác dụng |
 |---|---|
 | Bố cục | *Vòng tròn*: đủ thông tin · *Dải ngang*: số tốc độ to · *Xe máy*: mũi tên và số thật to, ít chi tiết |
+| Màu tốc độ | Trắng, vàng khi còn cách giới hạn 5 km/h trở xuống, đỏ khi quá ngưỡng báo |
 | Âm cảnh báo | Tắt / Nhỏ / Vừa / To. Camera kêu khi mới hiện và khi còn 200 m; vượt tốc kêu sau 1 giây, nhắc lại mỗi 10 giây; nguy hiểm, cảnh sát, tai nạn… kêu một lần. Xe đứng yên thì im |
 | Lật gương (kính lái) | Chữ hiện ngược trên màn để đọc xuôi trên kính. Nếu ảnh trên kính bị ngược đầu thì đổi thêm **Xoay màn** |
 
@@ -88,7 +89,8 @@ Dùng VietMap Live để có giới hạn tốc độ / camera:
 
 Có thể vừa dẫn đường bằng Google Maps vừa để VietMap chạy nền để lấy cảnh báo.
 
-Dùng Waze Mod: trong **Cài đặt**, bật **Dùng Waze Mod nếu có cài**, bấm **Cấp quyền Waze Mod** và đồng ý trong Waze. Khi vừa chạy
+Dùng Waze Mod: trong **Cài đặt**, bật **Dùng Waze Mod nếu có cài**, bấm **Cấp quyền Waze Mod** và đồng ý trong Waze. Cần bản V14 trở lên;
+máy có nhiều bản (thường, Dual) thì app hỏi dùng bản nào. HUD hiện thêm làn đường, chỗ rẽ kế tiếp và mức kẹt xe. Khi vừa chạy
 Google Maps vừa chạy Waze Mod, app lấy chỉ đường của app đang dẫn đường và lấy giới hạn tốc độ, camera
 từ Waze Mod.
 

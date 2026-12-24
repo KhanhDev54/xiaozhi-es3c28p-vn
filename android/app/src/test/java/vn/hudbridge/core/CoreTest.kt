@@ -101,6 +101,33 @@ class HlpEncoderTest {
             HlpEncoder.state(HudState(nav = false, speedKmh = 30), 5))
     }
 
+    private val rich = HudState(nav = true, speedKmh = 48, limitKmh = 50, turn = Turn.LEFT, distanceM = 90, street = "Hàm Nghi",
+        currentStreet = "Lê Lợi", thenTurn = Turn.RIGHT, lanes = listOf(Lane(5, 4), Lane(1, 0)))
+
+    @Test fun lanesAndStreets() {
+        val line = HlpEncoder.state(rich, 1)
+        for (part in listOf("\"st\":\"Lê Lợi\"", "\"st2\":\"Hàm Nghi\"", "\"trn2\":3", "\"lan\":[[5,4],[1,0]]"))
+            assertTrue("$part trong $line", line.contains(part))
+    }
+
+    @Test fun overlongFrameKeepsNextStreet() {
+        val line = HlpEncoder.state(rich.copy(
+            street = "Ệ".repeat(40), currentStreet = "Ữ".repeat(40), lanes = List(12) { Lane(255, 128) },
+            eta = "21:40", remainingMin = 120, remainingM = 123456,
+            alerts = List(4) { Alert(5, 1000 + it, 60, 3, 12) }), 123456789)
+        assertTrue(line.toByteArray().size <= 512)
+        assertTrue(line.contains("\"st\":\"Ệ"))
+        assertFalse(line.contains("Ữ"))
+    }
+
+    @Test fun amberNearLimit() {
+        assertFalse(rich.copy(speedKmh = 44).near)
+        assertTrue(rich.copy(speedKmh = 45).near)
+        assertTrue(rich.copy(speedKmh = 52, overToleranceKmh = 3).near)
+        assertFalse(rich.copy(speedKmh = 54, overToleranceKmh = 3).near)
+        assertTrue(rich.copy(speedKmh = 54, overToleranceKmh = 3).over)
+    }
+
     @Test fun streetTruncatedTo40CodePoints() {
         val long = "Đ".repeat(60)
         val line = HlpEncoder.state(HudState(nav = true, street = long), 1)

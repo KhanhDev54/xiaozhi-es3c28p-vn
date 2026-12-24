@@ -27,6 +27,10 @@ class DumpFramesTest {
                 remainingM = n.remainingM), ts))
             ts += 500
         }
+        val rich = HudState(nav = true, speedKmh = 48, limitKmh = 50, turn = Turn.LEFT, distanceM = 90, street = "Hàm Nghi",
+            currentStreet = "Lê Lợi", thenTurn = Turn.RIGHT, lanes = listOf(Lane(5, 4), Lane(1, 0)),
+            alerts = listOf(Alert(8, 400, 60), Alert(5, 700, severity = 3, delayMin = 6), Alert(2, -1)))
+        lines.append(HlpEncoder.state(rich, ts))
         lines.append(HlpEncoder.state(HudState(nav = false, speedKmh = 0), ts))
         File(out).writeText(lines.toString())
     }

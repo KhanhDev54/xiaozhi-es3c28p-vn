@@ -67,19 +67,20 @@ class SourceMixerTest {
 }
 
 class WazeModMapperTest {
-    private class Fake(val m: Map<String, Any>, val list: List<Fake> = emptyList()) : WazeModMapper.Snapshot {
+    private class Fake(val m: Map<String, Any>, val list: List<Fake> = emptyList(), val lanes: List<Fake> = emptyList()) : WazeModMapper.Snapshot {
         override fun bool(key: String) = m[key] as? Boolean ?: false
         override fun int(key: String) = m[key] as? Int
         override fun string(key: String) = m[key] as? String
-        override fun alerts(): List<WazeModMapper.Snapshot> = list
+        override fun long(key: String) = m[key] as? Long
+        override fun list(key: String): List<WazeModMapper.Snapshot> = if (key == "lanes") lanes else list
     }
 
     @Test fun navigating() {
         val s = Fake(
             mapOf("navigating" to true, "turn" to 3, "turn_distance_m" to 150, "next_street" to "Nguyễn Huệ",
                 "eta_clock" to "21:40", "eta_minutes" to 12, "speed" to 48, "speed_limit" to 50),
-            listOf(Fake(mapOf("type" to 2, "distance_m" to 400)), Fake(mapOf("class" to 1, "distance_m" to 120)),
-                Fake(mapOf("type" to 5))),
+            listOf(Fake(mapOf("type" to 2, "distance_m" to 120)), Fake(mapOf("type" to 8, "distance_m" to 400, "value" to 60)),
+                Fake(mapOf("type" to 5)), Fake(mapOf("distance_m" to 9))),
         )
         val i = WazeModMapper.toNavInfo(s)
         assertEquals(Turn.RIGHT, i.turn)
@@ -89,7 +90,22 @@ class WazeModMapperTest {
         assertEquals(12, i.remainingMin)
         assertEquals(50, i.limitKmh)
         assertEquals(48, i.speedKmh)
-        assertEquals(listOf(Alert(1, 120), Alert(2, 400)), i.alerts)
+        assertEquals(listOf(Alert(2, 120), Alert(8, 400, 60), Alert(5, -1)), i.alerts)
+    }
+
+    @Test fun lanesThenTurnStreetsAndJam() {
+        val i = WazeModMapper.toNavInfo(Fake(
+            mapOf("navigating" to true, "turn" to 20, "then_turn" to 2, "current_street" to "Lê Lợi",
+                "next_street" to "Hàm Nghi", "remaining_m" to 5400),
+            listOf(Fake(mapOf("type" to 5, "distance_m" to 700, "jam_severity" to 3, "jam_delay_min" to 6))),
+            listOf(Fake(mapOf("directions" to 5, "recommended" to 4)), Fake(mapOf("directions" to 0))),
+        ))
+        assertEquals(Turn.U_TURN, i.turn)
+        assertEquals(Turn.LEFT, i.thenTurn)
+        assertEquals("Lê Lợi", i.currentStreet); assertEquals("Hàm Nghi", i.street)
+        assertEquals(5400, i.remainingM)
+        assertEquals(listOf(Lane(5, 4)), i.lanes)
+        assertEquals(listOf(Alert(5, 700, severity = 3, delayMin = 6)), i.alerts)
     }
 
     @Test fun unknownTurnBecomesNone() {

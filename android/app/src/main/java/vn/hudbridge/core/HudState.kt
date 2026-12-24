@@ -31,7 +31,18 @@ enum class Turn(val code: Int) {
  * Một cảnh báo trên đường. [kind] theo `hud_alert_t` của firmware
  * (1 cảnh sát, 2 camera tốc độ, 3 camera đèn đỏ, 5 tai nạn, 6 kẹt xe…).
  */
-data class Alert(val kind: Int, val distanceM: Int, val value: Int? = null)
+data class Alert(
+    val kind: Int,
+    /** Mét; -1 = nguồn không cho biết. */
+    val distanceM: Int,
+    val value: Int? = null,
+    /** Chỉ với kẹt xe: mức độ 1..5 và số phút chậm. */
+    val severity: Int? = null,
+    val delayMin: Int? = null,
+)
+
+/** Một làn đường, tính từ trái sang: các hướng được đi và các hướng nên đi (bit theo `hud_lane_t`: 1 thẳng, 2 chếch trái, 4 trái…). */
+data class Lane(val directions: Int, val recommended: Int)
 
 /** Một trạng thái dẫn đường gửi sang HUD (message `s` của HLP/1). Trường null thì không gửi. */
 data class HudState(
@@ -46,14 +57,23 @@ data class HudState(
     val remainingMin: Int? = null,
     val remainingM: Int? = null,
     val alerts: List<Alert> = emptyList(),
+    val thenTurn: Turn = Turn.NONE,
+    /** Đường đang đi; [street] là đường sẽ rẽ vào. Chỉ có khi nguồn cho biết cả hai. */
+    val currentStreet: String? = null,
+    val lanes: List<Lane> = emptyList(),
     /** Chỉ coi là vượt tốc khi tốc độ > giới hạn + giá trị này. */
     val overToleranceKmh: Int = 0,
-)
+) {
+    val over get() = speedKmh != null && limitKmh != null && speedKmh > limitKmh + overToleranceKmh
+    /** Sắp chạm hoặc vừa quá vạch mà chưa tới ngưỡng báo. Cùng mốc 5 km/h với `hud_near_limit` của firmware. */
+    val near get() = !over && speedKmh != null && limitKmh != null && speedKmh > 0 && speedKmh >= limitKmh - 5
+}
 
 /** Dựng dòng JSON HLP/1 (kết thúc bằng `\n`, tối đa 512 byte). */
 object HlpEncoder {
     const val MAX_FRAME = 512
     private const val MAX_STREET_CODEPOINTS = 40
+    private const val MAX_LANES = 12
 
     fun state(s: HudState, timestampMs: Long): String {
         val f = LinkedHashMap<String, Any>()
@@ -64,13 +84,21 @@ object HlpEncoder {
         s.limitKmh?.let {
             f["lim"] = it
             // Firmware đọc "over" như số (get_int), nên gửi 1/0 chứ không gửi true/false.
-            if (s.speedKmh != null) f["over"] = if (s.speedKmh > it + s.overToleranceKmh) 1 else 0
+            if (s.speedKmh != null) f["over"] = if (s.over) 1 else 0
         }
         if (s.nav) {
             f["trn"] = s.turn.code
             f["dst"] = s.distanceM ?: -1
             s.roundaboutExit?.let { f["exit"] = it }
-            s.street?.let { f["st"] = truncateCodepoints(it, MAX_STREET_CODEPOINTS) }
+            // Firmware: st = đường đang đi, st2 = đường kế tiếp. Chỉ có một tên thì để ở st.
+            val street = s.street?.let { truncateCodepoints(it, MAX_STREET_CODEPOINTS) }
+            val current = s.currentStreet?.let { truncateCodepoints(it, MAX_STREET_CODEPOINTS) }
+            (current ?: street)?.let { f["st"] = it }
+            if (current != null && street != null) f["st2"] = street
+            if (s.thenTurn != Turn.NONE) f["trn2"] = s.thenTurn.code
+            if (s.lanes.isNotEmpty()) {
+                f["lan"] = Raw(s.lanes.take(MAX_LANES).joinToString(",", "[", "]") { "[${it.directions},${it.recommended}]" })
+            }
             s.eta?.let { f["eta"] = it }
             s.remainingMin?.let { f["rmin"] = it }
             s.remainingM?.let {
@@ -81,9 +109,15 @@ object HlpEncoder {
         if (s.alerts.isNotEmpty()) f["alrs"] = Raw(alertsJson(s.alerts.take(4)))
         f["ts"] = timestampMs
         var line = toJson(f)
-        // Phòng hờ tên đường quá dài làm tràn frame: bỏ bớt tên đường.
-        if (line.toByteArray(Charsets.UTF_8).size + 1 > MAX_FRAME) {
-            f.remove("st")
+        // Quá dài thì bỏ dần thứ ít cần nhất: đường đang đi, làn đường, rồi mới tới đường sẽ rẽ vào.
+        val drops = listOf<() -> Unit>(
+            { f.remove("st2")?.let { f["st"] = it } },
+            { f.remove("lan") },
+            { f.remove("st") },
+        )
+        for (drop in drops) {
+            if (line.toByteArray(Charsets.UTF_8).size + 1 <= MAX_FRAME) break
+            drop()
             line = toJson(f)
         }
         return line + "\n"
@@ -93,7 +127,8 @@ object HlpEncoder {
     private class Raw(val json: String) { override fun toString() = json }
 
     private fun alertsJson(list: List<Alert>) = list.joinToString(",", "[", "]") { a ->
-        "{\"k\":${a.kind},\"d\":${a.distanceM}" + (a.value?.let { ",\"v\":$it" } ?: "") + "}"
+        "{\"k\":${a.kind},\"d\":${a.distanceM}" + (a.value?.let { ",\"v\":$it" } ?: "") +
+            (a.severity?.let { ",\"s\":$it" } ?: "") + (a.delayMin?.let { ",\"m\":$it" } ?: "") + "}"
     }
 
     /** Lời chào kèm giờ thật: HUD không có pin đồng hồ, cần giờ để hiện đồng hồ và tự đổi giao diện ngày/đêm. */

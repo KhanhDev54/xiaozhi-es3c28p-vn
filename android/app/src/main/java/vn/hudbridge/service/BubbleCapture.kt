@@ -85,7 +85,7 @@ class BubbleCapture(private val service: AccessibilityService) {
                         soft.recycle()
                         Pixels(buffer, w, h)
                     }
-                    if (active) publish(reader.read(pixels))
+                    if (active) publish(reader.readSteady(pixels))
                 } catch (e: Exception) {
                     failed("lỗi đọc ảnh: ${e.message}")
                 } finally {

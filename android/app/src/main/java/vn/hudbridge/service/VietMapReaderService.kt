@@ -36,7 +36,7 @@ class VietMapReaderService : AccessibilityService() {
 
     private val periodic = object : Runnable {
         override fun run() {
-            if (HudService.running) { // không đọc khi HUD không chạy, đỡ tốn pin
+            if (HudService.running && !HudService.resting) { // không đọc khi HUD không chạy, đỡ tốn pin
                 scan()
                 bubble.tick()
             } else {

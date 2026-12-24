@@ -19,6 +19,10 @@ data class NavInfo(
     val limitKmh: Int? = null,
     val speedKmh: Int? = null,
     val alerts: List<Alert> = emptyList(),
+    /** Hướng rẽ và tên đường của chỗ rẽ kế sau chỗ này. */
+    val thenTurn: Turn = Turn.NONE,
+    val currentStreet: String? = null,
+    val lanes: List<Lane> = emptyList(),
 )
 
 /**

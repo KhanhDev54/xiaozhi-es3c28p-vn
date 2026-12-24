@@ -17,6 +17,10 @@ object Prefs {
     fun setExtraPackages(ctx: Context, v: Set<String>) = sp(ctx).edit().putStringSet("extra_pkgs", v).apply()
 
     fun wazeModEnabled(ctx: Context) = sp(ctx).getBoolean("waze_mod", true)
+    /** Gói Waze Mod muốn dùng khi máy có nhiều bản; null = tự chọn. */
+    fun wazeModPackage(ctx: Context): String? = sp(ctx).getString("waze_mod_pkg", null)
+    fun setWazeModPackage(ctx: Context, v: String) = sp(ctx).edit().putString("waze_mod_pkg", v).apply()
+
     fun setWazeModEnabled(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("waze_mod", v).apply()
 
     /** Lấy giới hạn tốc độ / camera từ OpenStreetMap (gửi vị trí gần đúng tới máy chủ Overpass). */

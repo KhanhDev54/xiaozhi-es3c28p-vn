@@ -1462,7 +1462,8 @@ static void render_info(const hud_state_t *s)
                 if (a->distance < 0) snprintf(buf, sizeof(buf), "--");
                 else if (a->distance >= 1000)
                     snprintf(buf, sizeof(buf), "%d.%dkm", a->distance / 1000, (a->distance % 1000) / 100);
-                else snprintf(buf, sizeof(buf), "%dm", a->distance);
+                else snprintf(buf, sizeof(buf), "%dm", /* làm tròn 10 m cho số đỡ nhảy khi liếc */
+                              a->distance >= 100 ? a->distance / 10 * 10 : a->distance);
                 lv_obj_t *distance = ui.alert_distances[i];
                 lv_obj_set_style_text_font(distance, moto ? &font_vn_22 : &font_vn_16, 0);
                 lv_obj_set_pos(distance, text_x, dist_y);
@@ -1650,7 +1651,8 @@ void ui_update(const hud_state_t *s)
        độ, chứ không phải biết khi nào Waze quyết định kêu. Vẫn tôn trọng
        `over` để không bỏ sót trường hợp producer bật nó vì lý do khác.
        App HUD Bridge luôn gửi `over` theo ngưỡng người dùng tự đặt → theo nó. */
-    lv_color_t speed_color = hud_over_limit(s) ? p->speed_over : p->speed;
+    lv_color_t speed_color = hud_over_limit(s) ? p->speed_over
+                             : hud_near_limit(s) ? p->alert : p->speed;
     lv_obj_set_style_text_color(ui.speed, speed_color, 0);
     if (rich_layout())
         lv_obj_set_style_border_color(ui.speed_bubble, speed_color, 0);

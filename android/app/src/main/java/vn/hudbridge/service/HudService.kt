@@ -37,8 +37,14 @@ class HudService : Service() {
         private const val PING_MS = 5000L
         private const val CLOCK_MS = 30 * 60_000L
         private const val TRIP_MS = 20_000L
+        /** Không thấy HUD lâu chừng này (thường là đã tắt xe) thì thôi đọc GPS, Waze Mod và bong bóng cho đỡ tốn pin. */
+        private const val REST_AFTER_MS = 3 * 60_000L
 
         @Volatile var running = false
+            private set
+
+        /** Đang nghỉ vì không thấy HUD; vẫn tìm HUD và tự chạy tiếp khi nối lại. */
+        @Volatile var resting = false
             private set
 
         fun start(ctx: Context, demo: Boolean) {
@@ -89,12 +95,15 @@ class HudService : Service() {
             demo = if (intent?.getBooleanExtra(EXTRA_DEMO, false) == true) DemoRoute(Prefs.vehicle(this).demoSpeedKmh) else null
             running = true
             ble.start()
-            startGps()
-            if (Prefs.wazeModEnabled(this)) wazeMod = WazeModClient(this).also { it.start() }
-            if (Prefs.osmLimits(this)) osm = OsmLimitProvider()
-            VietMapWidget.start(this)
+            lastReady = SystemClock.elapsedRealtime()
+            startSources()
             main.post(tick)
             NavBus.log(if (demo != null) "Bắt đầu (chế độ mô phỏng)" else "Bắt đầu")
+        } else {
+            // Người dùng vừa mở app: chạy lại các nguồn, thử lại Waze Mod nếu vừa được cấp quyền.
+            lastReady = SystemClock.elapsedRealtime()
+            wake()
+            wazeMod?.retry()
         }
         return START_STICKY
     }
@@ -103,12 +112,8 @@ class HudService : Service() {
         running = false
         Prefs.setTripLog(this, trip.save(LocalDate.now()))
         main.removeCallbacks(tick)
-        locationManager?.removeUpdates(locationListener)
-        wazeMod?.stop()
-        wazeMod = null
-        VietMapWidget.stop()
-        osm?.shutdown()
-        osm = null
+        stopSources()
+        resting = false
         ble.stop()
         NavBus.hudConfig = null
         NavBus.hudReady = false
@@ -155,6 +160,45 @@ class HudService : Service() {
         return true
     }
 
+    // ---------- Nguồn số liệu ----------
+
+    private var lastReady = 0L
+
+    private fun startSources() {
+        startGps()
+        if (Prefs.wazeModEnabled(this)) wazeMod = WazeModClient(this).also { it.start() }
+        if (Prefs.osmLimits(this)) osm = OsmLimitProvider()
+        VietMapWidget.start(this)
+    }
+
+    private fun stopSources() {
+        locationManager?.removeUpdates(locationListener)
+        lastFix = null
+        wazeMod?.stop()
+        wazeMod = null
+        VietMapWidget.stop()
+        osm?.shutdown()
+        osm = null
+    }
+
+    private fun wake() {
+        if (!resting) return
+        resting = false
+        startSources()
+        NavBus.log("Chạy lại GPS và các nguồn số liệu")
+    }
+
+    private fun restIfAlone(now: Long) {
+        if (ble.ready) {
+            lastReady = now
+            wake()
+        } else if (!resting && now - lastReady > REST_AFTER_MS) {
+            resting = true
+            stopSources()
+            NavBus.log("Không thấy HUD ${REST_AFTER_MS / 60_000} phút: tạm nghỉ, nối lại HUD thì chạy tiếp")
+        }
+    }
+
     // ---------- GPS ----------
 
     // Phải cài đủ các hàm: Android 10 trở xuống không có bản mặc định, tắt GPS giữa chừng sẽ làm app văng.
@@ -180,13 +224,13 @@ class HudService : Service() {
         }
     }
 
-    /** Tốc độ km/h nếu có bản tin GPS trong 3 giây gần nhất. */
+    /** Tốc độ km/h nếu có bản tin GPS trong 5 giây gần nhất. */
     private fun currentSpeedKmh(): Int? {
         val f = lastFix ?: return null
         val ageMs = (SystemClock.elapsedRealtimeNanos() - f.elapsedRealtimeNanos) / 1_000_000
-        if (ageMs > 3000 || !f.hasSpeed()) return null
-        // GPS hay trôi 1 km/h khi đứng yên.
-        return if (f.speed < 0.5f) 0 else (f.speed * 3.6f).roundToInt()
+        if (ageMs > 5000 || !f.hasSpeed()) return null
+        // Đứng yên GPS vẫn nhảy 1-2 km/h.
+        return (f.speed * 3.6f).roundToInt().let { if (it < 3) 0 else it }
     }
 
     // ---------- Vòng gửi ----------
@@ -205,6 +249,7 @@ class HudService : Service() {
 
     private fun sendOnce() {
         val now = SystemClock.elapsedRealtime()
+        restIfAlone(now)
         val vehicle = Prefs.vehicle(this)
         val state: HudState = vehicle.apply(demo?.next(TICK_MS) ?: withOsm(buildState(now)), Prefs.maxKmh(this, vehicle))
             .copy(overToleranceKmh = Prefs.overspeedToleranceKmh(this))
@@ -291,6 +336,9 @@ class HudService : Service() {
             remainingMin = info.remainingMin,
             remainingM = info.remainingM,
             alerts = info.alerts,
+            thenTurn = info.thenTurn,
+            currentStreet = info.currentStreet,
+            lanes = info.lanes,
         )
     }
 }

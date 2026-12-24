@@ -39,6 +39,16 @@ class VietMapBubbleReader {
     data class Reading(val spot: Spot, val limitKmh: Int?, val alerts: List<Alert>, val icons: List<String>)
 
     private var last: Spot? = null
+    private var shownLimit: Int? = null
+    private var pendingLimit: Int? = null
+
+    /** Như [read], nhưng giới hạn mới phải đọc giống nhau hai lần liền mới nhận, phòng một ảnh bị che hay đang đổi số. */
+    fun readSteady(p: Pixels): Reading? {
+        val r = read(p) ?: return null
+        if (r.limitKmh == pendingLimit) shownLimit = r.limitKmh
+        pendingLimit = r.limitKmh
+        return r.copy(limitKmh = shownLimit)
+    }
 
     fun read(p: Pixels): Reading? {
         val spot = locate(p) ?: return null
