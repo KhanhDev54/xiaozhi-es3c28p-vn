@@ -56,6 +56,53 @@ static void get_string(const cJSON *root, const char *key, char *out, size_t siz
     out[length] = '\0';
 }
 
+/* Hai ô: hình đang hiện không bị ghi đè trong lúc nhận hình kế tiếp. */
+static struct {
+    int id;
+    uint8_t bits[HUD_PIC_BYTES];
+} pictures[2];
+static int picture_newest;
+
+static int base64_value(char c)
+{
+    if (c >= 'A' && c <= 'Z') return c - 'A';
+    if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+    if (c >= '0' && c <= '9') return c - '0' + 52;
+    return c == '+' ? 62 : c == '/' ? 63 : -1;
+}
+
+static const uint8_t *find_picture(int id)
+{
+    for (int i = 0; id > 0 && i < 2; ++i)
+        if (pictures[i].id == id) return pictures[i].bits;
+    return NULL;
+}
+
+/* {"t":"pic","id":N,"b":"<base64 của HUD_PIC_BYTES byte>"} — cất lại, chờ state nhắc tới. */
+static void store_picture(const cJSON *root)
+{
+    int id = get_int(root, "id", 0);
+    const cJSON *b = cJSON_GetObjectItemCaseSensitive(root, "b");
+    if (id <= 0 || find_picture(id) || !cJSON_IsString(b)
+        || strlen(b->valuestring) != HUD_PIC_BYTES / 3 * 4)
+        return;
+    for (const char *c = b->valuestring; *c; ++c)
+        if (base64_value(*c) < 0) return;
+
+    int slot = !picture_newest;
+    uint8_t *out = pictures[slot].bits;
+    pictures[slot].id = 0;
+    for (const char *c = b->valuestring; *c; c += 4) {
+        int v = base64_value(c[0]) << 18 | base64_value(c[1]) << 12
+                | base64_value(c[2]) << 6 | base64_value(c[3]);
+        *out++ = (uint8_t)(v >> 16);
+        *out++ = (uint8_t)(v >> 8);
+        *out++ = (uint8_t)v;
+    }
+    pictures[slot].id = id;
+    picture_newest = slot;
+}
+
 static void decode_lanes(const cJSON *root, hud_state_t *state)
 {
     const cJSON *lanes = cJSON_GetObjectItemCaseSensitive(root, "lan");
@@ -125,9 +172,11 @@ bool hud_decode_state(const char *line, size_t length, hud_state_t *state)
 
     /* §2: bỏ qua message có `v` không hỗ trợ và loại `t` chưa biết. */
     if (!cJSON_IsObject(root) || !cJSON_IsNumber(version) || version->valueint != 1
-        || !cJSON_IsString(type) || strcmp(type->valuestring, "s") != 0) {
+        || !cJSON_IsString(type)) {
         goto done;
     }
+    if (!strcmp(type->valuestring, "pic")) store_picture(root);
+    if (strcmp(type->valuestring, "s") != 0) goto done;
 
     /* Bắt buộc: Android bỏ hẳn field đang ở giá trị mặc định để tiết kiệm
        budget 512 byte, nên phải dựng lại từ đầu chứ không vá lên struct cũ. */
@@ -142,6 +191,7 @@ bool hud_decode_state(const char *line, size_t length, hud_state_t *state)
     state->turn_next = get_int(root, "trn2", 0);
     state->distance = get_int(root, "dst", -1);
     state->exit = get_int(root, "exit", 0);
+    state->picture = find_picture(get_int(root, "pic", 0));
 
     get_string(root, "st", state->street, sizeof(state->street));
     get_string(root, "st2", state->street_next, sizeof(state->street_next));

@@ -8,7 +8,7 @@ Dữ liệu dẫn đường đến từ **mọi app bản đồ** trên điện 
 
 | App bản đồ | Cách lấy | Hướng rẽ | Giới hạn tốc độ / camera |
 |---|---|---|---|
-| Google Maps | đọc thông báo (Android) | ✅ | ➖ (lấy thêm từ Waze Mod nếu đang chạy) |
+| Google Maps | đọc thông báo, kèm nguyên hình mũi tên (Android) | ✅ | ➖ (lấy thêm từ Waze Mod nếu đang chạy) |
 | Waze Mod (Android) | API dữ liệu của Waze Mod | ✅ | ✅ |
 | Waze tweak (iPhone) | HLP/1 qua BLE, có sẵn trong tweak | ✅ | ✅ |
 | Waze bản thường | đọc thông báo (Android) | ⚠️ thông báo của Waze thường ít chữ chỉ đường | ➖ |

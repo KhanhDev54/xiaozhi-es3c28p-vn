@@ -340,3 +340,48 @@ bool ui_maneuver_draw(lv_obj_t *canvas, int turn, int exit, lv_color_t fg,
     lv_obj_remove_flag(canvas, LV_OBJ_FLAG_HIDDEN);
     return true;
 }
+
+static float picture_bit(const uint8_t *bits, int x, int y)
+{
+    if (x < 0 || y < 0 || x >= HUD_PIC_SIZE || y >= HUD_PIC_SIZE) return 0;
+    int i = y * HUD_PIC_SIZE + x;
+    return (float)(bits[i / 8] >> (7 - i % 8) & 1);
+}
+
+/* B-spline bậc hai: trộn 3 điểm quanh `u`, cạnh chéo của hình 1 bit hết bậc thang. */
+static void spline(float u, int *nearest, float w[3])
+{
+    *nearest = (int)floorf(u + 0.5f);
+    float t = u - (float)*nearest;
+    w[0] = 0.5f * (0.5f - t) * (0.5f - t);
+    w[1] = 0.75f - t * t;
+    w[2] = 0.5f * (0.5f + t) * (0.5f + t);
+}
+
+bool ui_maneuver_draw_picture(lv_obj_t *canvas, const uint8_t *bits, lv_color_t fg,
+                              lv_color_t bg)
+{
+    if (!bits || !maneuver_buf.data) return false;
+    float scale = (float)HUD_PIC_SIZE / size_px;
+    for (int y = 0; y < size_px; ++y) {
+        uint16_t *row = (uint16_t *)(maneuver_buf.data + y * maneuver_buf.header.stride);
+        int j;
+        float wy[3];
+        spline(((float)y + 0.5f) * scale - 0.5f, &j, wy);
+        for (int x = 0; x < size_px; ++x) {
+            int i;
+            float wx[3], a = 0;
+            spline(((float)x + 0.5f) * scale - 0.5f, &i, wx);
+            for (int n = 0; n < 3; ++n)
+                for (int m = 0; m < 3; ++m)
+                    a += wx[m] * wy[n] * picture_bit(bits, i + m - 1, j + n - 1);
+            /* Dốc mép về khoảng 1 px màn hình: nét gọn mà không răng cưa. */
+            a = (a - 0.5f) / scale + 0.5f;
+            a = a < 0 ? 0 : a > 1 ? 1 : a;
+            row[x] = lv_color_to_u16(lv_color_mix(fg, bg, (uint8_t)(a * 255)));
+        }
+    }
+    lv_obj_remove_flag(canvas, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_invalidate(canvas);
+    return true;
+}

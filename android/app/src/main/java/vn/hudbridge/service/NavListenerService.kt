@@ -18,6 +18,7 @@ import vn.hudbridge.core.NavInfo
 import vn.hudbridge.core.NavSources
 import vn.hudbridge.core.NavTextParser
 import vn.hudbridge.core.Turn
+import vn.hudbridge.core.TurnPicture
 
 /**
  * Đọc thông báo dẫn đường của các app bản đồ (Google Maps, Waze, VietMap,
@@ -103,6 +104,10 @@ class NavListenerService : NotificationListenerService() {
                 info = info.copy(turn = classifyIcon(icon))
                 turnSource = "hình mũi tên"
             }
+            // Chỉ Google Maps: hình trong thông báo của app khác có thể là biểu tượng app.
+            if (icon != null && sbn.packageName == NavSources.GOOGLE_MAPS && info.distanceM != null &&
+                !info.rerouting && Prefs.turnPicture(this)
+            ) info = info.copy(picture = turnPicture(icon))
             // Thông báo không có chữ chỉ đường nào (vd "Waze đang chạy") thì không coi là đang dẫn đường.
             val navigating = info.turn != Turn.NONE || info.distanceM != null || info.rerouting
             val navKey = navKeys[sbn.packageName]
@@ -123,6 +128,7 @@ class NavListenerService : NotificationListenerService() {
                 appendLine("text    = $text")
                 appendLine("subText = $sub")
                 appendLine("icon    = ${icon?.let { "${it.width}x${it.height}" } ?: "không có"}")
+                appendLine("hình    = ${info.picture?.bits ?: "không gửi"}")
                 appendLine("extras  = ${ex.keySet().sorted().joinToString()}")
                 append("=> ${describe(info)} (hướng theo $turnSource, dẫn đường=$navigating)")
             }
@@ -163,10 +169,21 @@ class NavListenerService : NotificationListenerService() {
         "rẽ=${i.turn} còn=${i.distanceM}m đường=${i.street} đến=${i.eta} " +
             "thời gian=${i.remainingMin}p quãng=${i.remainingM}m lốiRa=${i.roundaboutExit}"
 
+    /** Bitmap HARDWARE không cho đọc điểm ảnh. */
+    private fun readable(bmp: Bitmap): Bitmap? =
+        if (bmp.config == Bitmap.Config.HARDWARE) bmp.copy(Bitmap.Config.ARGB_8888, false) else bmp
+
+    private fun turnPicture(bmp: Bitmap): TurnPicture? {
+        val soft = readable(bmp) ?: return null
+        val px = IntArray(soft.width * soft.height)
+        soft.getPixels(px, 0, soft.width, 0, 0, soft.width, soft.height)
+        for (i in px.indices) px[i] = px[i] ushr 24
+        return TurnPicture.from(px, soft.width, soft.height)
+    }
+
     private fun classifyIcon(bmp: Bitmap): Turn {
         val size = 48
-        // Bitmap HARDWARE không cho đọc điểm ảnh.
-        val soft = if (bmp.config == Bitmap.Config.HARDWARE) bmp.copy(Bitmap.Config.ARGB_8888, false) ?: return Turn.NONE else bmp
+        val soft = readable(bmp) ?: return Turn.NONE
         val scaled = Bitmap.createScaledBitmap(soft, size, size, true)
         val px = IntArray(size * size)
         scaled.getPixels(px, 0, size, 0, 0, size, size)

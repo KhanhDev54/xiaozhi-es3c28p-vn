@@ -23,6 +23,7 @@ data class NavInfo(
     val thenTurn: Turn = Turn.NONE,
     val currentStreet: String? = null,
     val lanes: List<Lane> = emptyList(),
+    val picture: TurnPicture? = null,
 )
 
 /**

@@ -23,6 +23,7 @@ import vn.hudbridge.core.DistanceTracker
 import vn.hudbridge.core.HudConfig
 import vn.hudbridge.core.HudState
 import vn.hudbridge.core.TripLog
+import vn.hudbridge.core.TurnPicture
 import vn.hudbridge.ui.MainActivity
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -37,6 +38,8 @@ class HudService : Service() {
         private const val PING_MS = 5000L
         private const val CLOCK_MS = 30 * 60_000L
         private const val TRIP_MS = 20_000L
+        /** Gửi lại hình mũi tên, phòng khi HUD vừa khởi động lại hoặc bản tin trước bị rơi. */
+        private const val PICTURE_MS = 10_000L
         /** Không thấy HUD lâu chừng này (thường là đã tắt xe) thì thôi đọc GPS, Waze Mod và bong bóng cho đỡ tốn pin. */
         private const val REST_AFTER_MS = 3 * 60_000L
 
@@ -282,10 +285,19 @@ class HudService : Service() {
             lastPing = now
             ble.sendOther(HlpEncoder.ping())
         }
+        val picture = state.picture
+        if (picture != null && (justConnected || picture != sentPicture || now - lastPicture > PICTURE_MS)) {
+            sentPicture = picture
+            lastPicture = now
+            ble.sendOther(picture.message())
+        }
         val line = HlpEncoder.state(state, now) // ts là uptime ms (32 bit), không phải giờ hệ thống
         NavBus.lastSentLine = line.trim()
         ble.sendState(line)
     }
+
+    private var sentPicture: TurnPicture? = null
+    private var lastPicture = 0L
 
     /** Gửi giờ cho HUD; HUD đáp lại bằng danh sách cài đặt hiện có. */
     private fun sayHi() {
@@ -339,6 +351,7 @@ class HudService : Service() {
             thenTurn = info.thenTurn,
             currentStreet = info.currentStreet,
             lanes = info.lanes,
+            picture = info.picture,
         )
     }
 }

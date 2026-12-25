@@ -106,6 +106,11 @@ class SettingsActivity : Activity() {
                 "dữ liệu Việt Nam có thể thiếu. Áp dụng ở lần Bắt đầu sau.",
             Prefs.osmLimits(this),
         ) { Prefs.setOsmLimits(this, it) }
+        ui.switch(
+            maps, "Dùng hình mũi tên của Google Maps",
+            "HUD hiện đúng hình chỗ rẽ như trên điện thoại. Tắt nếu hình trên HUD bị lạ. Cần firmware 1.3.0 trở lên.",
+            Prefs.turnPicture(this),
+        ) { Prefs.setTurnPicture(this, it) }
         ui.switch(maps, "Tự bật khi app bản đồ bắt đầu dẫn đường", null, Prefs.autoStart(this)) {
             Prefs.setAutoStart(this, it)
         }

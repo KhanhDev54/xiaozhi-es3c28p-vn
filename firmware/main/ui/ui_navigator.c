@@ -1680,8 +1680,10 @@ void ui_update(const hud_state_t *s)
         lv_obj_add_flag(ui.ring, LV_OBJ_FLAG_HIDDEN);
     }
 
-    /* Vòng xuyến vẽ vector (có số lối ra ở tâm); các ngã khác dùng glyph. */
-    bool drawn = ui_maneuver_draw(ui.turn_canvas, s->turn, s->exit, p->speed, p->muted, p->bg);
+    /* App gửi kèm hình chỗ rẽ thì dùng hình đó. Không thì vẽ vector theo mã rẽ
+       (vòng xuyến có số lối ra ở tâm); ngã nào không vẽ được thì dùng glyph. */
+    bool pictured = ui_maneuver_draw_picture(ui.turn_canvas, s->picture, p->speed, p->bg);
+    bool drawn = pictured || ui_maneuver_draw(ui.turn_canvas, s->turn, s->exit, p->speed, p->muted, p->bg);
     lv_label_set_text(ui.turn, drawn ? "" : ui_turn_icon(s->turn));
 
     char dist[16];
@@ -1694,9 +1696,11 @@ void ui_update(const hud_state_t *s)
                       || s->turn == HUD_TURN_ROUNDABOUT_LEFT
                       || s->turn == HUD_TURN_ROUNDABOUT_RIGHT
                       || s->turn == HUD_TURN_ROUNDABOUT_STRAIGHT;
-    if (roundabout && s->exit > 0 && !drawn) {
+    if (roundabout && s->exit > 0 && (pictured || !drawn)) {
         snprintf(buf, sizeof(buf), "%d", s->exit);
         lv_label_set_text(ui.exit_badge, buf);
+        /* Góc dưới trái ít khi có nét: đường vào vòng xuyến nằm giữa. */
+        if (pictured) lv_obj_align_to(ui.exit_badge, ui.turn_canvas, LV_ALIGN_BOTTOM_LEFT, 0, 0);
         lv_obj_remove_flag(ui.exit_badge, LV_OBJ_FLAG_HIDDEN);
     } else {
         lv_obj_add_flag(ui.exit_badge, LV_OBJ_FLAG_HIDDEN);

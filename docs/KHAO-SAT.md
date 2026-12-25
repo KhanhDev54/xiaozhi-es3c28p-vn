@@ -40,9 +40,8 @@ KenDev HUD dùng cả ba cách đầu: firmware nói HLP/1 (Waze tweak/Waze Mod 
 
 ## 3. Ý hay, chưa làm (đề xuất bước sau)
 
-1. **Gửi nguyên hình mũi tên của Google Maps sang HUD** ([retweakeverything/esp32-oled-maps-hud](https://github.com/retweakeverything/esp32-oled-maps-hud), MIT).
-   Hiện được mọi kiểu rẽ, kể cả vòng xuyến có số lối ra và làn đường, không cần đoán. Cần thêm kênh ảnh nhỏ
-   trong firmware (firmware đã có kênh ảnh nền JPEG `8a7e0013`, có thể dùng làm mẫu).
+1. **Gửi nguyên hình mũi tên của Google Maps sang HUD** ([retweakeverything/esp32-oled-maps-hud](https://github.com/retweakeverything/esp32-oled-maps-hud), MIT):
+   ✅ đã làm từ app 0.9.0 / firmware 1.3.0 bằng bản tin `pic` (48×48, 1 bit, vừa một frame HLP/1). Chưa thử với thông báo thật.
 2. **OsmAnd qua API AIDL chính thức** (NavRide dùng `getAppInfo().turnInfo`, có góc ra vòng xuyến). Đọc
    thông báo OsmAnd kém tin cậy (Garminuino đã bỏ hỗ trợ OsmAnd/Sygic vì chữ khó đọc). Cần kiểm giấy phép
    của file AIDL OsmAnd trước khi chép vào repo MIT.

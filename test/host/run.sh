@@ -29,10 +29,10 @@ fi
 mkdir -p "$OUT"
 
 cc -std=gnu17 -O1 -Wall -Wextra -Werror \
-   -I "$ROOT/firmware/main/hlp" -I "$CJSON" \
+   -I "$ROOT/firmware/main/hlp" -I "$ROOT/firmware/main/app" -I "$CJSON" \
    "$ROOT/test/host/protocol_test.c" \
    "$ROOT/firmware/main/hlp/hlp_core.c" \
-   "$ROOT/firmware/main/hlp/hlp_messages.c" \
+   "$ROOT/firmware/main/hlp/hlp_messages.c" "$ROOT/firmware/main/app/hud_decode.c" \
    "$CJSON/cJSON.c" -o "$OUT/protocol_test" || exit 1
 "$OUT/protocol_test" || exit 1
 cc -std=gnu17 -O1 -Wall -Wextra -Werror \

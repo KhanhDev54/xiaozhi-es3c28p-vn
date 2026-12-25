@@ -21,6 +21,11 @@ void ui_maneuver_set_size(lv_obj_t *canvas, int size);
 bool ui_maneuver_draw(lv_obj_t *canvas, int turn, int exit, lv_color_t fg,
                       lv_color_t dim, lv_color_t bg);
 
+/* Vẽ hình chỗ rẽ do app gửi (hud_state_t.picture), phóng to và làm mượt mép.
+ * Trả false nếu không có hình hoặc thiếu bộ nhớ. */
+bool ui_maneuver_draw_picture(lv_obj_t *canvas, const uint8_t *bits, lv_color_t fg,
+                              lv_color_t bg);
+
 /* Góc lối ra vòng xuyến theo quy ước LVGL (0° = phải, tăng theo chiều kim đồng
  * hồ, 90° = xuống). Tách ra để test host kiểm được mà không cần màn hình. */
 int ui_maneuver_roundabout_exit_angle(int turn, int exit);

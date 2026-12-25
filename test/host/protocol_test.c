@@ -1,6 +1,7 @@
 #include "hlp_core.h"
 #include "hlp_messages.h"
 #include "hlp_device_config.h"
+#include "hud_decode.h"
 #include "cJSON.h"
 #include <assert.h>
 #include <stdio.h>
@@ -70,6 +71,26 @@ int main(void)
     const char snapshot[] = "{\"v\":1,\"t\":\"s\",\"spd\":42}\n";
     hlp_rx_feed(&rx, (const uint8_t *)snapshot, strlen(snapshot));
     assert(states == 1);
+    /* Hình chỗ rẽ đi cùng đường với state. */
+    char pic[480];
+    int head = snprintf(pic, sizeof(pic), "{\"v\":1,\"t\":\"pic\",\"id\":7,\"b\":\"");
+    memset(pic + head, 'A', 384);
+    pic[head] = 'g';
+    snprintf(pic + head + 384, sizeof(pic) - head - 384, "\"}\n");
+    hlp_rx_feed(&rx, (const uint8_t *)pic, strlen(pic));
+    assert(states == 2);
+    hud_state_t s;
+    const char with[] = "{\"v\":1,\"t\":\"s\",\"nav\":1,\"pic\":7}";
+    pic[strlen(pic) - 1] = 0;
+    assert(!hud_decode_state(pic, strlen(pic), &s));
+    assert(hud_decode_state(with, strlen(with), &s) && s.picture && s.picture[0] == 0x80
+           && s.picture[HUD_PIC_BYTES - 1] == 0);
+    const char other[] = "{\"v\":1,\"t\":\"s\",\"nav\":1,\"pic\":8}";
+    assert(hud_decode_state(other, strlen(other), &s) && !s.picture);
+    pic[head + 9] = '*'; /* hỏng: bỏ cả hình */
+    pic[strlen("{\"v\":1,\"t\":\"pic\",\"id\":")] = '8';
+    assert(!hud_decode_state(pic, strlen(pic), &s));
+    assert(hud_decode_state(other, strlen(other), &s) && !s.picture);
     puts("Protocol: negotiation, fragmented ping, receiver reset passed");
     return 0;
 }

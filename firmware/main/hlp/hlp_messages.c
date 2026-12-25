@@ -38,7 +38,7 @@ void hlp_handle_line(const char *line, size_t length, hlp_send_line_t send,
         /* Dynamic config messages are consumed by the device-config module. */
     } else if (strcmp(type->valuestring, "ping") == 0 && send) {
         send("{\"v\":1,\"t\":\"pong\"}", user);
-    } else if (strcmp(type->valuestring, "s") == 0 && state) {
+    } else if ((!strcmp(type->valuestring, "s") || !strcmp(type->valuestring, "pic")) && state) {
         state(line, length, user);
     }
     cJSON_Delete(root);
