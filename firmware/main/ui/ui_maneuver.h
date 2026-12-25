@@ -1,9 +1,9 @@
 #pragma once
 
 /* Mũi tên dẫn đường vẽ bằng vector, phóng to thu nhỏ theo bố cục: rẽ, chếch,
- * ngoặt, quay đầu, vòng xuyến (lối ra đúng hướng, số lối ra ở tâm), ngã tách
- * nhánh 13–16 (đường chính mờ, nhánh cần vào sáng) và điểm đến. Mã còn lại
- * (phà) dùng glyph font. */
+ * ngoặt, quay đầu, vòng xuyến (các nhánh đi ngang qua tô mờ, số lối ra ở tâm),
+ * ngã tách nhánh 13–16 và điểm đến. Đường cần đi sáng, đường không đi mờ. Mã
+ * còn lại (phà) dùng glyph font. */
 
 #include "board.h"
 #include "lvgl.h"

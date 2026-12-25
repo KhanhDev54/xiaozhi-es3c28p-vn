@@ -31,7 +31,7 @@ object Prefs {
     fun overspeedToleranceKmh(ctx: Context) = sp(ctx).getInt("over_tol", 3)
     fun setOverspeedToleranceKmh(ctx: Context, v: Int) = sp(ctx).edit().putInt("over_tol", v).apply()
 
-    /** Vẽ nguyên hình mũi tên của Google Maps lên HUD. */
+    /** Chỗ rẽ mà chữ không nói rõ: vẽ nguyên hình của Google Maps lên HUD. */
     fun turnPicture(ctx: Context) = sp(ctx).getBoolean("turn_picture", true)
     fun setTurnPicture(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("turn_picture", v).apply()
 

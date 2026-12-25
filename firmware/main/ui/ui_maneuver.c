@@ -12,18 +12,18 @@ LV_FONT_DECLARE(font_vn_26)
 
 /* Mọi hình tả bằng đường gấp khúc có bề dày trong ô 64×64, rồi tô theo khoảng
  * cách từ điểm ảnh tới nét: mép mượt ở mọi cỡ và chỗ nối không gồ. */
-#define STROKE 11.0f       /* nét ngã rẽ thường */
-#define HEAD_LEN 20.0f
-#define HEAD_HALF 17.0f
-#define RING_STROKE 8.0f   /* vòng xuyến nhiều chi tiết hơn nên nét mảnh hơn */
+#define STROKE 8.5f        /* đường cần đi */
+#define SIDE_STROKE 6.5f   /* đường không đi vào */
+#define HEAD_LEN 19.0f
+#define HEAD_HALF 14.5f
+#define HEAD_NOTCH 5.0f    /* đuôi đầu mũi tên khuyết vào */
+#define CORNER 1.6f        /* bo góc đầu mũi tên */
+#define HALO 1.8f          /* khe nền tách nét sáng khỏi nét mờ */
+#define RING_R 14.5f       /* tới giữa nét */
+#define RING_STROKE 7.0f
+#define RING_ARM 23.5f     /* đầu ngoài của các nhánh không đi */
 #define RING_HEAD_LEN 13.5f
-#define RING_HEAD_HALF 12.0f
-#define CORNER 2.5f        /* bo góc đầu mũi tên */
-#define HALO 2.5f          /* khe nền tách nét sáng khỏi nét mờ */
-#define CX 32.0f
-#define CY 33.0f
-#define RING_R 12.5f       /* tới giữa nét */
-#define TIP_R 31.0f
+#define RING_HEAD_HALF 11.0f
 
 /* Một canvas RGB565 duy nhất: chỉ ô ngã rẽ chính dùng tới. Buffer nằm
  * ở PSRAM, KHÔNG được khai báo static: RAM trong chỉ còn khối liền ~31 KB mà
@@ -49,8 +49,9 @@ int ui_maneuver_roundabout_exit_angle(int turn, int exit)
         case 3:  return 180;
         /* Lối thứ 4 trên vòng 4 nhánh là quay đầu: nằm sát bên trái nhánh vào.
            135° chứ không phải 90° để mũi tên không đè lên nhánh vào. */
-        case 4:  return 135;
-        default: return 270;
+        case 0:
+        case 2:  return 270;
+        default: return 135;
         }
     default:
         return -1;
@@ -60,6 +61,7 @@ int ui_maneuver_roundabout_exit_angle(int turn, int exit)
 typedef struct { float x, y; } vec_t;
 
 #define PATH_POINTS 40
+#define SIDES_MAX 9 /* vòng tròn + 8 nhánh */
 typedef struct {
     vec_t p[PATH_POINTS];
     int n;
@@ -67,8 +69,10 @@ typedef struct {
 } path_t;
 
 typedef struct {
-    path_t main, dim;      /* đường cần đi; phần còn lại của nút giao */
-    vec_t head[3];         /* đã thu vào CORNER để bo góc */
+    path_t main;
+    path_t side[SIDES_MAX]; /* các đường không đi vào, tô mờ */
+    int sides;
+    vec_t head[4];         /* đỉnh, cánh, khuyết, cánh; đã thu vào CORNER để bo góc */
     bool has_head, pin;    /* pin = điểm đến */
 } shape_t;
 
@@ -103,41 +107,86 @@ static void rounded(path_t *path, const vec_t *v, int n, float r)
     add(path, v[n - 1].x, v[n - 1].y);
 }
 
+static path_t *new_side(shape_t *s, float width)
+{
+    path_t *side = &s->side[s->sides < SIDES_MAX ? s->sides++ : SIDES_MAX - 1];
+    side->n = 0;
+    side->half = width / 2;
+    return side;
+}
+
+static void side_line(shape_t *s, float ax, float ay, float bx, float by)
+{
+    path_t *side = new_side(s, SIDE_STROKE);
+    add(side, ax, ay);
+    add(side, bx, by);
+}
+
 /* Đặt đầu mũi tên theo hướng đoạn cuối của đường, đỉnh cách điểm cuối `len`. */
-static void put_head(shape_t *s, float len, float half)
+static void put_head(shape_t *s, float len, float half, float notch)
 {
     vec_t e = s->main.p[s->main.n - 1], b = s->main.p[s->main.n - 2];
     float d = hypotf(e.x - b.x, e.y - b.y);
     vec_t u = {(e.x - b.x) / d, (e.y - b.y) / d};
-    /* Tam giác trong cách tam giác ngoài đúng CORNER ở cả ba cạnh. */
-    float slant = hypotf(len, half), tip = len - CORNER * slant / half;
-    float base = CORNER, wing = half * (tip - base) / len;
-    s->head[0] = (vec_t){e.x + u.x * tip, e.y + u.y * tip};
-    s->head[1] = (vec_t){e.x + u.x * base - u.y * wing, e.y + u.y * base + u.x * wing};
-    s->head[2] = (vec_t){e.x + u.x * base + u.y * wing, e.y + u.y * base - u.x * wing};
+    const vec_t v[4] = {{len, 0}, {0, half}, {notch, 0}, {0, -half}}; /* dọc, ngang */
+    for (int i = 0; i < 4; ++i) {
+        /* Thu hai cạnh kề vào CORNER rồi lấy giao điểm. */
+        vec_t a = v[(i + 3) % 4], c = v[i], n = v[(i + 1) % 4];
+        float l1 = hypotf(c.x - a.x, c.y - a.y), l2 = hypotf(n.x - c.x, n.y - c.y);
+        vec_t d1 = {(c.x - a.x) / l1, (c.y - a.y) / l1}, d2 = {(n.x - c.x) / l2, (n.y - c.y) / l2};
+        float k = CORNER / (d1.x * d2.y - d1.y * d2.x);
+        float x = c.x + (d2.x - d1.x) * k, y = c.y + (d2.y - d1.y) * k;
+        s->head[i] = (vec_t){e.x + u.x * x - u.y * y, e.y + u.y * x + u.x * y};
+    }
     s->has_head = true;
-    /* Thân lấn vào đầu một chút, bớt phần đầu tròn của nét. */
-    s->main.p[s->main.n - 1] = (vec_t){e.x + u.x * (len * 0.2f), e.y + u.y * (len * 0.2f)};
+    /* Thân chui vào dưới đầu mũi tên. */
+    float in = notch + 1;
+    s->main.p[s->main.n - 1] = (vec_t){e.x + u.x * in, e.y + u.y * in};
 }
 
-static void roundabout_shape(shape_t *s, int exit_angle)
+/* Dời tâm ngược phía lối ra để chừa chỗ cho mũi tên. */
+static vec_t ring_center(int exit_angle)
 {
-    s->main.half = s->dim.half = RING_STROKE / 2;
-    for (int i = 0; i <= 32; ++i) {
-        vec_t d = direction((float)i * 360 / 32);
-        add(&s->dim, CX + d.x * RING_R, CY + d.y * RING_R);
-    }
-    add(&s->main, CX, 59);
-    /* Đi ngược chiều kim đồng hồ từ nhánh vào (90°) tới lối ra. */
+    vec_t d = direction((float)exit_angle);
+    return (vec_t){32 - 5.5f * d.x, 32 - (d.y < 0 ? 4.5f * d.y : 0)};
+}
+
+/* Vẽ cả các nhánh đi NGANG QUA trước lối ra: đếm nhánh là biết ra lối nào.
+   Bản đồ chỉ cho số lối ra nên các nhánh được chia đều. `exit` âm = không biết
+   cả hướng lẫn số. */
+static void roundabout_shape(shape_t *s, int exit_angle, int exit)
+{
+    vec_t c = ring_center(exit_angle), d = direction((float)exit_angle);
     int sweep = (90 - exit_angle + 360) % 360;
+    path_t *ring = new_side(s, SIDE_STROKE);
+    for (int i = 0; i <= 32; ++i) {
+        vec_t o = direction((float)i * 360 / 32);
+        add(ring, c.x + o.x * RING_R, c.y + o.y * RING_R);
+    }
+    for (int i = 1; i < exit && i < SIDES_MAX; ++i) {
+        vec_t o = direction(90 - (float)sweep * i / exit);
+        side_line(s, c.x + o.x * RING_R, c.y + o.y * RING_R, c.x + o.x * RING_ARM,
+                  c.y + o.y * RING_ARM);
+    }
+    s->main.half = RING_STROKE / 2;
+    add(&s->main, c.x, 60);
+    /* Chưa biết ra lối nào: chỉ vẽ mũi tên chạy trong vòng, không trỏ bừa ra một lối. */
+    if (exit < 0) sweep = 225;
+    /* Đi ngược chiều kim đồng hồ từ nhánh vào (90°) tới lối ra. */
     int steps = sweep / 12;
     for (int i = 0; i <= steps; ++i) {
-        vec_t d = direction(90 - (float)sweep * i / steps);
-        add(&s->main, CX + d.x * RING_R, CY + d.y * RING_R);
+        vec_t o = direction(90 - (float)sweep * i / steps);
+        add(&s->main, c.x + o.x * RING_R, c.y + o.y * RING_R);
     }
-    vec_t d = direction((float)exit_angle);
-    add(&s->main, CX + d.x * (TIP_R - RING_HEAD_LEN), CY + d.y * (TIP_R - RING_HEAD_LEN));
-    put_head(s, RING_HEAD_LEN, RING_HEAD_HALF);
+    if (exit < 0) {
+        put_head(s, RING_HEAD_LEN, RING_HEAD_HALF, HEAD_NOTCH * 0.6f);
+        return;
+    }
+    /* Đỉnh cách mép ô 2 đơn vị theo trục chính của lối ra. */
+    float reach = d.x < -0.5f ? (c.x - 2) / -d.x : d.x > 0.5f ? (62 - c.x) / d.x : c.y - 2;
+    if (reach > 36) reach = 36;
+    add(&s->main, c.x + d.x * (reach - RING_HEAD_LEN), c.y + d.y * (reach - RING_HEAD_LEN));
+    put_head(s, RING_HEAD_LEN, RING_HEAD_HALF, HEAD_NOTCH * 0.6f);
 }
 
 static int fork_side(int turn)
@@ -156,38 +205,44 @@ static bool turn_shape(shape_t *s, int turn)
 {
 #define ROUNDED(r, ...) do { const vec_t v[] = {__VA_ARGS__}; \
         rounded(&s->main, v, sizeof(v) / sizeof(v[0]), r); } while (0)
-    s->main.half = s->dim.half = STROKE / 2;
+    s->main.half = STROKE / 2;
     switch (turn) {
     case HUD_TURN_CONTINUE:
-        ROUNDED(1, {32, 57}, {32, 22});
+        ROUNDED(1, {32, 59}, {32, 21});
         break;
     case HUD_TURN_LEFT:
     case HUD_TURN_RIGHT:
-        ROUNDED(12, {47, 57}, {47, 24}, {22, 24});
+        ROUNDED(11, {47, 59}, {47, 23}, {21, 23});
         break;
+    /* Chếch và ngoặt: vẽ thêm đường thẳng để thấy góc rẽ là nông hay gắt. */
     case HUD_TURN_SLIGHT_LEFT:
     case HUD_TURN_SLIGHT_RIGHT:
-        ROUNDED(14, {42, 57}, {42, 35}, {25, 18});
+        side_line(s, 43, 36, 43, 6);
+        ROUNDED(12, {43, 59}, {43, 39}, {23, 19});
         break;
     case HUD_TURN_SHARP_LEFT:
     case HUD_TURN_SHARP_RIGHT:
-        ROUNDED(6.5f, {47, 57}, {47, 1}, {22, 32});
+        side_line(s, 47, 30, 47, 6);
+        ROUNDED(4, {47, 59}, {47, 18}, {23, 38});
         break;
     case HUD_TURN_U_TURN:
     case HUD_TURN_U_TURN_RIGHT:
-        ROUNDED(14.9f, {49, 57}, {49, 9}, {19, 9}, {19, 36});
+        side_line(s, 48, 30, 48, 5);
+        ROUNDED(13.9f, {48, 59}, {48, 17}, {20, 17}, {20, 41});
         break;
+    /* Giữ làn: hai nhánh ngang hàng, cùng cong ra. */
     case HUD_TURN_KEEP_LEFT:
-    case HUD_TURN_KEEP_RIGHT:
+    case HUD_TURN_KEEP_RIGHT: {
+        static const vec_t other[] = {{33, 48}, {33, 42}, {50, 25}, {50, 7}};
+        rounded(new_side(s, SIDE_STROKE), other, 4, 8);
+        ROUNDED(8, {33, 59}, {33, 44}, {16, 27}, {16, 21});
+        break;
+    }
+    /* Lối ra: đường chính chạy thẳng hết ô, nhánh ra tách sang bên. */
     case HUD_TURN_EXIT_LEFT:
     case HUD_TURN_EXIT_RIGHT:
-        /* Đường chính đi thẳng tô mờ, nhánh cần vào tách 45°. Waze iOS chỉ có
-           MỘT ảnh cho cả lối ra, giữ làn lẫn rẽ chếch ở chỗ tách nhánh (xem tweak
-           hlpTurnFromImageName), nên một hình chung cho 13–16 trung thực hơn là
-           giả vờ phân biệt được. */
-        add(&s->dim, 42, 40);
-        add(&s->dim, 42, 9);
-        ROUNDED(8, {42, 57}, {42, 40}, {23, 21});
+        side_line(s, 48, 59, 48, 5);
+        ROUNDED(12, {48, 59}, {48, 46}, {23, 21});
         break;
     case HUD_TURN_ARRIVE:
         s->pin = true;
@@ -196,7 +251,7 @@ static bool turn_shape(shape_t *s, int turn)
         return false;
     }
 #undef ROUNDED
-    put_head(s, HEAD_LEN, HEAD_HALF);
+    put_head(s, HEAD_LEN, HEAD_HALF, HEAD_NOTCH);
     return true;
 }
 
@@ -226,18 +281,20 @@ static float path_distance(const path_t *path, vec_t p)
     return sqrtf(best) - path->half;
 }
 
-static float head_distance(const vec_t *t, vec_t p)
+static float head_distance(const vec_t *q, vec_t p)
 {
     float best = 1e9f;
-    int left = 0;
-    for (int i = 0; i < 3; ++i) {
-        vec_t a = t[i], b = t[(i + 1) % 3];
+    bool inside = false;
+    for (int i = 0; i < 4; ++i) {
+        vec_t a = q[i], b = q[(i + 1) % 4];
         float d = segment_distance2(p, a, b);
         if (d < best) best = d;
-        left += (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 0;
+        if ((a.y > p.y) != (b.y > p.y)
+            && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x)
+            inside = !inside;
     }
     float d = sqrtf(best);
-    return (left == 0 || left == 3 ? -d : d) - CORNER;
+    return (inside ? -d : d) - CORNER;
 }
 
 /* Ghim: bao của vòng tròn lớn và chấm nhỏ ở mũi, khoét lỗ. */
@@ -279,8 +336,10 @@ static void paint(const shape_t *s, bool mirror, lv_color_t fg, lv_color_t dim, 
                 if (s->has_head) d = fminf(d, head_distance(s->head, p));
             }
             lv_color_t c = bg;
-            if (s->dim.n) {
-                c = lv_color_mix(dim, c, coverage(path_distance(&s->dim, p), scale));
+            if (s->sides) {
+                float side = 1e9f;
+                for (int i = 0; i < s->sides; ++i) side = fminf(side, path_distance(&s->side[i], p));
+                c = lv_color_mix(dim, c, coverage(side, scale));
                 c = lv_color_mix(bg, c, coverage(d - HALO, scale));
             }
             c = lv_color_mix(fg, c, coverage(d, scale));
@@ -289,7 +348,7 @@ static void paint(const shape_t *s, bool mirror, lv_color_t fg, lv_color_t dim, 
     }
 }
 
-static void draw_exit_number(lv_obj_t *canvas, int exit, lv_color_t fg)
+static void draw_exit_number(lv_obj_t *canvas, vec_t center, int exit, lv_color_t fg)
 {
     char text[4];
     snprintf(text, sizeof(text), "%d", exit);
@@ -306,7 +365,7 @@ static void draw_exit_number(lv_obj_t *canvas, int exit, lv_color_t fg)
     label.align = LV_TEXT_ALIGN_CENTER;
     float scale = (float)size_px / UI_MANEUVER_UNIT;
     int h = font->line_height, half = (int)lroundf(10 * scale);
-    int cx = (int)lroundf(CX * scale), cy = (int)lroundf(CY * scale);
+    int cx = (int)lroundf(center.x * scale), cy = (int)lroundf(center.y * scale);
     lv_area_t area = {cx - half, cy - h / 2, cx + half, cy - h / 2 + h};
     lv_draw_label(&layer, &label, &area);
     lv_canvas_finish_layer(canvas, &layer);
@@ -365,9 +424,9 @@ bool ui_maneuver_draw(lv_obj_t *canvas, int turn, int exit, lv_color_t fg,
     }
     if (!already_drawn((drawn_t){.turn = turn, .exit = exit, .fg = lv_color_to_u16(fg),
                                  .dim = lv_color_to_u16(dim), .bg = lv_color_to_u16(bg)})) {
-        if (angle >= 0) roundabout_shape(&shape, angle);
+        if (angle >= 0) roundabout_shape(&shape, angle, turn == HUD_TURN_ROUNDABOUT && exit < 1 ? -1 : exit);
         paint(&shape, mirrored_turn(turn), fg, dim, bg);
-        if (angle >= 0 && exit > 0 && exit < 10) draw_exit_number(canvas, exit, fg);
+        if (angle >= 0 && exit > 0 && exit < 10) draw_exit_number(canvas, ring_center(angle), exit, fg);
         lv_obj_invalidate(canvas);
     }
     lv_obj_remove_flag(canvas, LV_OBJ_FLAG_HIDDEN);

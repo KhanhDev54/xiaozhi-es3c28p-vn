@@ -101,13 +101,12 @@ class NavListenerService : NotificationListenerService() {
             var turnSource = "chữ"
             // Chỉ đoán hướng từ hình khi có khoảng cách: biểu tượng của thông báo khác không phải mũi tên rẽ.
             if (info.turn == Turn.NONE && info.distanceM != null && !info.rerouting && icon != null) {
-                info = info.copy(turn = classifyIcon(icon))
+                // Chữ không nói rõ rẽ kiểu gì thì để HUD vẽ nguyên hình, chắc hơn đoán. Rẽ kiểu quen thuộc thì
+                // HUD tự vẽ, rõ hơn. Chỉ Google Maps: hình của app khác có thể là biểu tượng app.
+                val picture = if (sbn.packageName == NavSources.GOOGLE_MAPS && Prefs.turnPicture(this)) turnPicture(icon) else null
+                info = info.copy(turn = classifyIcon(icon), picture = picture)
                 turnSource = "hình mũi tên"
             }
-            // Chỉ Google Maps: hình trong thông báo của app khác có thể là biểu tượng app.
-            if (icon != null && sbn.packageName == NavSources.GOOGLE_MAPS && info.distanceM != null &&
-                !info.rerouting && Prefs.turnPicture(this)
-            ) info = info.copy(picture = turnPicture(icon))
             // Thông báo không có chữ chỉ đường nào (vd "Waze đang chạy") thì không coi là đang dẫn đường.
             val navigating = info.turn != Turn.NONE || info.distanceM != null || info.rerouting
             val navKey = navKeys[sbn.packageName]

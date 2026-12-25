@@ -1685,7 +1685,8 @@ void ui_update(const hud_state_t *s)
        (vòng xuyến có số lối ra ở tâm); ngã nào không vẽ được thì dùng glyph. */
     bool pictured = ui_maneuver_draw_picture(ui.turn_canvas, s->picture, s->picture_id,
                                              p->speed, p->bg);
-    bool drawn = pictured || ui_maneuver_draw(ui.turn_canvas, s->turn, s->exit, p->speed, p->muted, p->bg);
+    bool drawn = pictured || ui_maneuver_draw(ui.turn_canvas, s->turn, s->exit, p->speed,
+                                             lv_color_mix(p->speed, p->bg, LV_OPA_50), p->bg);
     lv_label_set_text(ui.turn, drawn ? "" : ui_turn_icon(s->turn));
 
     char dist[16];
