@@ -1,9 +1,9 @@
 #pragma once
 
 /* Mũi tên dẫn đường vẽ bằng vector, phóng to thu nhỏ theo bố cục: rẽ, chếch,
- * ngoặt, quay đầu, vòng xuyến (lối ra đúng hướng, số lối ra ở tâm), ngã tách
- * nhánh 13–16 (đường chính mờ, nhánh cần vào sáng) và điểm đến. Mã còn lại
- * (phà) dùng glyph font. */
+ * ngoặt, quay đầu, vòng xuyến (các nhánh đi ngang qua tô mờ, số lối ra ở tâm),
+ * ngã tách nhánh 13–16 và điểm đến. Đường cần đi sáng, đường không đi mờ. Mã
+ * còn lại (phà) dùng glyph font. */
 
 #include "board.h"
 #include "lvgl.h"
@@ -20,6 +20,11 @@ void ui_maneuver_set_size(lv_obj_t *canvas, int size);
  * thuộc loại vẽ bằng vector — khi đó canvas bị ẩn và bên gọi dùng glyph. */
 bool ui_maneuver_draw(lv_obj_t *canvas, int turn, int exit, lv_color_t fg,
                       lv_color_t dim, lv_color_t bg);
+
+/* Vẽ hình chỗ rẽ do app gửi (hud_state_t.picture), phóng to và làm mượt mép.
+ * Trả false nếu không có hình hoặc thiếu bộ nhớ. */
+bool ui_maneuver_draw_picture(lv_obj_t *canvas, const uint8_t *data, int id, lv_color_t fg,
+                              lv_color_t bg);
 
 /* Góc lối ra vòng xuyến theo quy ước LVGL (0° = phải, tăng theo chiều kim đồng
  * hồ, 90° = xuống). Tách ra để test host kiểm được mà không cần màn hình. */

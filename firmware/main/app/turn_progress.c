@@ -7,7 +7,7 @@
 
 int turn_progress_update(turn_progress_t *ctx, const hud_state_t *s)
 {
-    if (!s->nav || s->distance < 0 || !hud_turn_known(s->turn)) {
+    if (!s->nav || s->distance < 0 || (!hud_turn_known(s->turn) && !s->picture)) {
         ctx->span = 0;
         return -1;
     }

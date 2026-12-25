@@ -38,6 +38,7 @@ Mọi message có `"v":1` và `"t":"<loại>"`. Message có `v` khác 1 hoặc J
 | `dev` | HUD → phone | Giới thiệu thiết bị: `name`, `fw`, `proto`, `want.rate`, `want.fields`, `can`, `transport` |
 | `ping` / `pong` | phone ↔ HUD | Giữ kết nối |
 | `s` | phone → HUD | State dẫn đường (bảng dưới) |
+| `pic` | phone → HUD | Hình chỗ rẽ 60×60, 4 bit độ đục mỗi điểm, theo hàng, nửa byte cao trước; chia 6 mảnh 300 byte: `id` (số > 0), `i` (mảnh 0–5), `b` (base64, đúng 400 ký tự). HUD giữ 2 hình gần nhất |
 | khác | | Cấu hình thiết bị — `hlp/hlp_device_config.c`, `app/hud_config.c` |
 
 ## State `s`
@@ -48,6 +49,7 @@ Mọi message có `"v":1` và `"t":"<loại>"`. Message có `v` khác 1 hoặc J
 | `spd` / `lim` / `over` | int / int / bool | Tốc độ hiện tại, giới hạn (km/h), đang vượt tốc |
 | `trn` / `trn2` | int | Mã rẽ hiện tại / kế tiếp (`hud_turn_t`, mã lạ ⇒ NONE) |
 | `dst` | int (m) | Khoảng cách tới điểm rẽ; thiếu = -1 |
+| `pic` | int | Vẽ hình có `id` này thay cho `trn`; thiếu, hoặc HUD chưa có hình ⇒ vẽ theo `trn` (mở rộng của KenDev HUD) |
 | `exit` | int | Số lối ra vòng xuyến |
 | `st` / `st2` | string | Tên đường hiện tại / kế tiếp (≤ 40 code point) |
 | `eta` | string | Giờ đến `HH:MM` |

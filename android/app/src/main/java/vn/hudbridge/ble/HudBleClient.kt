@@ -105,8 +105,8 @@ class HudBleClient(
     private var writing = false
     private var pendingState: String? = null
     private val pendingOther = ArrayDeque<String>()
-    /** Giao dịch cấu hình: mất một dòng là hỏng cả lượt nên không bị giới hạn như [pendingOther]. */
-    private val pendingConfig = ArrayDeque<String>()
+    /** Giao dịch cấu hình, hình mũi tên: mất một dòng là hỏng cả lượt nên không bị giới hạn như [pendingOther]. */
+    private val pendingInOrder = ArrayDeque<String>()
 
     fun start() {
         if (running) return
@@ -141,9 +141,9 @@ class HudBleClient(
         pump()
     }
 
-    fun sendConfig(lines: List<String>) = main.post {
+    fun sendInOrder(lines: List<String>) = main.post {
         if (!ready) return@post
-        pendingConfig.addAll(lines)
+        pendingInOrder.addAll(lines)
         pump()
     }
 
@@ -235,7 +235,7 @@ class HudBleClient(
         chunks.clear()
         pendingState = null
         pendingOther.clear()
-        pendingConfig.clear()
+        pendingInOrder.clear()
         mtu = 23
     }
 
@@ -358,7 +358,7 @@ class HudBleClient(
         val g = gatt ?: return
         if (writing) return
         if (chunks.isEmpty()) {
-            val next = pendingOther.pollFirst() ?: pendingConfig.pollFirst() ?: pendingState?.also { pendingState = null }
+            val next = pendingOther.pollFirst() ?: pendingInOrder.pollFirst() ?: pendingState?.also { pendingState = null }
             val bytes = if (next != null) {
                 target = writeChar
                 ((if (needResync) "\n" else "") + next).toByteArray(Charsets.UTF_8).also { needResync = false }

@@ -11,8 +11,10 @@ package vn.hudbridge.core
 data class NavSource(val packageName: String, val label: String, val verified: Boolean)
 
 object NavSources {
+    const val GOOGLE_MAPS = "com.google.android.apps.maps"
+
     val KNOWN: List<NavSource> = listOf(
-        NavSource("com.google.android.apps.maps", "Google Maps", true),
+        NavSource(GOOGLE_MAPS, "Google Maps", true),
         NavSource("com.waze", "Waze", true),
         NavSource("vn.vietmap.vietmaplive", "VietMap Live", false),
         NavSource("com.vietmap.live", "VietMap Live", false),

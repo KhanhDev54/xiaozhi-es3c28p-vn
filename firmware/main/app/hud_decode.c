@@ -1,7 +1,11 @@
 #include "hud_decode.h"
 
 #include "cJSON.h"
+#include <stdlib.h>
 #include <string.h>
+#ifdef ESP_PLATFORM
+#include "esp_heap_caps.h"
+#endif
 
 void hud_state_reset(hud_state_t *state)
 {
@@ -54,6 +58,74 @@ static void get_string(const cJSON *root, const char *key, char *out, size_t siz
     }
     memcpy(out, item->valuestring, length);
     out[length] = '\0';
+}
+
+/* Hai ô: hình đang hiện không bị ghi đè trong lúc nhận hình kế tiếp. Chỉ cấp
+   khi có app gửi hình, và ưu tiên PSRAM vì RAM trong rất chật. */
+#define PIC_PART_BYTES (HUD_PIC_BYTES / HUD_PIC_PARTS)
+typedef struct {
+    int id;
+    unsigned parts; /* bit i = đã nhận mảnh i */
+    uint8_t data[HUD_PIC_BYTES];
+} picture_t;
+static picture_t *pictures;
+static int picture_shown; /* ô mà state gần nhất nhắc tới */
+
+static picture_t *alloc_pictures(void)
+{
+#ifdef ESP_PLATFORM
+    return heap_caps_calloc_prefer(2, sizeof(picture_t), 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT,
+                                   MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+#else
+    return calloc(2, sizeof(picture_t));
+#endif
+}
+
+static int base64_value(char c)
+{
+    if (c >= 'A' && c <= 'Z') return c - 'A';
+    if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+    if (c >= '0' && c <= '9') return c - '0' + 52;
+    return c == '+' ? 62 : c == '/' ? 63 : -1;
+}
+
+static const uint8_t *find_picture(int id)
+{
+    for (int i = 0; pictures && id > 0 && i < 2; ++i) {
+        if (pictures[i].id != id || pictures[i].parts != (1u << HUD_PIC_PARTS) - 1) continue;
+        picture_shown = i;
+        return pictures[i].data;
+    }
+    return NULL;
+}
+
+/* {"t":"pic","id":N,"i":<mảnh>,"b":"<base64>"} — ghép đủ mảnh thì chờ state nhắc tới. */
+static void store_picture(const cJSON *root)
+{
+    int id = get_int(root, "id", 0), part = get_int(root, "i", -1);
+    const cJSON *b = cJSON_GetObjectItemCaseSensitive(root, "b");
+    if (id <= 0 || part < 0 || part >= HUD_PIC_PARTS || !cJSON_IsString(b)
+        || strlen(b->valuestring) != PIC_PART_BYTES / 3 * 4)
+        return;
+    for (const char *c = b->valuestring; *c; ++c)
+        if (base64_value(*c) < 0) return;
+    if (!pictures && !(pictures = alloc_pictures())) return;
+    if (pictures[picture_shown].id == id) return; /* gửi lại hình đang hiện */
+
+    picture_t *slot = &pictures[!picture_shown];
+    if (slot->id != id) {
+        slot->id = id;
+        slot->parts = 0;
+    }
+    uint8_t *out = slot->data + part * PIC_PART_BYTES;
+    for (const char *c = b->valuestring; *c; c += 4) {
+        int v = base64_value(c[0]) << 18 | base64_value(c[1]) << 12
+                | base64_value(c[2]) << 6 | base64_value(c[3]);
+        *out++ = (uint8_t)(v >> 16);
+        *out++ = (uint8_t)(v >> 8);
+        *out++ = (uint8_t)v;
+    }
+    slot->parts |= 1u << part;
 }
 
 static void decode_lanes(const cJSON *root, hud_state_t *state)
@@ -125,9 +197,11 @@ bool hud_decode_state(const char *line, size_t length, hud_state_t *state)
 
     /* §2: bỏ qua message có `v` không hỗ trợ và loại `t` chưa biết. */
     if (!cJSON_IsObject(root) || !cJSON_IsNumber(version) || version->valueint != 1
-        || !cJSON_IsString(type) || strcmp(type->valuestring, "s") != 0) {
+        || !cJSON_IsString(type)) {
         goto done;
     }
+    if (!strcmp(type->valuestring, "pic")) store_picture(root);
+    if (strcmp(type->valuestring, "s") != 0) goto done;
 
     /* Bắt buộc: Android bỏ hẳn field đang ở giá trị mặc định để tiết kiệm
        budget 512 byte, nên phải dựng lại từ đầu chứ không vá lên struct cũ. */
@@ -142,6 +216,8 @@ bool hud_decode_state(const char *line, size_t length, hud_state_t *state)
     state->turn_next = get_int(root, "trn2", 0);
     state->distance = get_int(root, "dst", -1);
     state->exit = get_int(root, "exit", 0);
+    state->picture_id = get_int(root, "pic", 0);
+    state->picture = find_picture(state->picture_id);
 
     get_string(root, "st", state->street, sizeof(state->street));
     get_string(root, "st2", state->street_next, sizeof(state->street_next));

@@ -61,6 +61,8 @@ data class HudState(
     /** Đường đang đi; [street] là đường sẽ rẽ vào. Chỉ có khi nguồn cho biết cả hai. */
     val currentStreet: String? = null,
     val lanes: List<Lane> = emptyList(),
+    /** Hình chỗ rẽ của app bản đồ; HUD vẽ hình này thay cho hình theo [turn]. */
+    val picture: TurnPicture? = null,
     /** Chỉ coi là vượt tốc khi tốc độ > giới hạn + giá trị này. */
     val overToleranceKmh: Int = 0,
 ) {
@@ -89,6 +91,7 @@ object HlpEncoder {
         if (s.nav) {
             f["trn"] = s.turn.code
             f["dst"] = s.distanceM ?: -1
+            s.picture?.let { f["pic"] = it.id }
             s.roundaboutExit?.let { f["exit"] = it }
             // Firmware: st = đường đang đi, st2 = đường kế tiếp. Chỉ có một tên thì để ở st.
             val street = s.street?.let { truncateCodepoints(it, MAX_STREET_CODEPOINTS) }
