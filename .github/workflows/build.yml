@@ -1,100 +1,138 @@
-name: Build Boards (upstream, all variants - manual only)
+name: Build KenDev HUD (firmware + Android app)
 
-# Kept from upstream so scripts/tests keep passing. Disabled on push/PR in this fork:
-# it builds ~171 variants. The personal build is .github/workflows/build-zero-oled.yml.
 on:
-  # Manual runs exercise the full matrix, including CI-specific options.
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: build-hud-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  prepare:
-    name: Determine variants to build
+  firmware:
+    name: Firmware ES3C28P
     runs-on: ubuntu-latest
-    container:
-      image: espressif/idf:release-v6.1
-    outputs:
-      variants: ${{ steps.select.outputs.variants }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Test build tooling
-        run: python -m unittest discover -s scripts/tests -v
-
-      - id: select
-        name: Select variants based on changes
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BEFORE_SHA: ${{ github.event.before }}
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          CHANGED_FILE="$RUNNER_TEMP/changed-files.txt"
-          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            git ls-files > "$CHANGED_FILE"
-          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
-            # Checkout is the synthetic merge commit. Compare the PR branch
-            # from its merge base, excluding unrelated updates on main.
-            git diff --name-only --no-renames HEAD^1...HEAD^2 > "$CHANGED_FILE"
-          elif [[ "$BEFORE_SHA" =~ ^0+$ && "$GITHUB_REF" != "refs/heads/main" ]] && \
-               BASE_SHA=$(git merge-base HEAD origin/main); then
-            # First push of a ci/* branch has an all-zero before SHA.
-            git diff --name-only --no-renames "$BASE_SHA" HEAD > "$CHANGED_FILE"
-          elif [[ -n "$BEFORE_SHA" && ! "$BEFORE_SHA" =~ ^0+$ ]] && \
-               git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
-            git diff --name-only --no-renames "$BEFORE_SHA" HEAD > "$CHANGED_FILE"
-          else
-            # A missing baseline (e.g. an unavailable force-pushed commit)
-            # must not silently omit changed boards.
-            git ls-files > "$CHANGED_FILE"
-          fi
-
-          cat "$CHANGED_FILE"
-
-          # Keep the full manual matrix out of environment variables.
-          python scripts/build.py --select-changed < "$CHANGED_FILE" > "$RUNNER_TEMP/variants.json"
-          {
-            printf 'variants='
-            cat "$RUNNER_TEMP/variants.json"
-          } >> "$GITHUB_OUTPUT"
-
-  build:
-    name: Build ${{ matrix.ci_name || matrix.full_name }}
-    needs: prepare
-    if: ${{ needs.prepare.outputs.variants != '[]' }}
-    strategy:
-      fail-fast: false  # 单个变体失败不影响其它变体
-      matrix:
-        include: ${{ fromJson(needs.prepare.outputs.variants) }}
-    runs-on: ubuntu-latest
+    timeout-minutes: 60
     container:
       image: espressif/idf:release-v6.1
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v4
 
-      - name: Build current variant
+      - name: Build
         shell: bash
-        env:
-          BOARD: ${{ matrix.board }}
-          VARIANT: ${{ matrix.name }}
-          BUILD_OPTIONS_JSON: ${{ toJSON(matrix.ci_build_options) }}
         run: |
-          source "$IDF_PATH/export.sh"
-          OPTIONS=()
-          if [[ "$BUILD_OPTIONS_JSON" != "null" && -n "$BUILD_OPTIONS_JSON" ]]; then
-            OPTIONS+=(--build-options-json "$BUILD_OPTIONS_JSON")
-          fi
-          python scripts/build.py "$BOARD" --name "$VARIANT" "${OPTIONS[@]}"
+          git config --global --add safe.directory '*'
+          source $IDF_PATH/export.sh
+          cd firmware
+          idf.py set-target esp32s3
+          idf.py build
+          idf.py merge-bin -o merged-binary.bin
+          mkdir -p ../out
+          cp build/merged-binary.bin ../out/kendev-hud-es3c28p-full.bin
+          cp build/kendev_hud.bin ../out/kendev-hud-es3c28p-ota.bin
 
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v7
+      - name: Host tests (HLP decoder, alerts, UI logic)
+        shell: bash
+        run: |
+          export CJSON="$PWD/firmware/managed_components/espressif__cjson/cJSON"
+          bash test/host/run.sh
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: xiaozhi_${{ matrix.ci_name || matrix.full_name }}_${{ github.sha }}
-          path: build/merged-binary.bin
+          name: firmware
+          path: out/
           if-no-files-found: error
+          retention-days: 30
+
+  android:
+    name: Android app HUD Bridge
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Test and build APK
+        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+      - name: Collect APK
+        run: |
+          mkdir -p ../out
+          cp app/build/outputs/apk/release/app-release.apk ../out/HudBridge.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/HudBridge.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  pages:
+    name: Publish web flasher (GitHub Pages)
+    needs: [firmware, android]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dl
+      - name: Assemble site
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p site/firmware site/app
+          cp web/* site/
+          cp dl/firmware/kendev-hud-es3c28p-full.bin site/firmware/
+          cp dl/firmware/kendev-hud-es3c28p-ota.bin site/firmware/
+          cp dl/android/HudBridge.apk site/app/HudBridge.apk
+          VERSION=$(sed -n 's/^set(PROJECT_VER "\(.*\)")/\1/p' firmware/CMakeLists.txt)
+          SIZE=$(stat -c %s site/firmware/kendev-hud-es3c28p-full.bin)
+          DATE=$(date -u +%Y-%m-%d)
+          cat > site/firmware.json <<JSON
+          {
+            "firmwares": [
+              {
+                "name": "KenDev HUD dẫn đường · ES3C28P 2.8\"",
+                "file": "firmware/kendev-hud-es3c28p-full.bin",
+                "address": 0,
+                "chip": "ESP32-S3",
+                "version": "${VERSION}",
+                "commit": "${GITHUB_SHA}",
+                "date": "${DATE}",
+                "size": ${SIZE},
+                "flash_mb": 16,
+                "board": "LCD Wiki ES3C28P 2.8\" (16MB)",
+                "notes": "HUD ô tô: hướng rẽ, khoảng cách, tốc độ, giới hạn, camera · nhận từ app HUD Bridge (Google Maps, Waze, VietMap, OsmAnd…) hoặc Waze tweak iPhone"
+              }
+            ]
+          }
+          JSON
+          python3 -m json.tool site/firmware.json > /dev/null
+          ls -la site site/firmware site/app
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4

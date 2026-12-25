@@ -1,20 +1,42 @@
-tmp/
-components/
-managed_components/
-build/
-dist/
-.vscode/
-.devcontainer/
-sdkconfig.old
-sdkconfig
-dependencies.lock
-.env
-releases/
-main/assets/lang_config.h
-main/mmap_generate_emoji.h
-.DS_Store
-.cache
-*.pyc
+# Build
+firmware/build/
+firmware/build_cyd/
+firmware/managed_components/
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/sdkconfig.cyd
+firmware/sdkconfig.cyd.old
+sim/build/
+test/host/build/
 *.bin
-mmap_generate_*.h
-.clangd
+*.elf
+*.map
+
+# Python / công cụ
+.venv/
+__pycache__/
+tools/captures/
+tools/device-dump/
+tools/routes/
+
+# Dữ liệu cá nhân — không commit GPS trace / log thiết bị
+*.log
+sim/case_drive_*.jsonl
+sim/shots/
+
+# Hệ điều hành / editor
+.DS_Store
+.vscode/
+.idea/
+.env*
+
+# Cache của clangd
+firmware/.cache/
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.kotlin/
+*.apk
