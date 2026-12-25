@@ -8,8 +8,9 @@
 #define HUD_STREET_MAX 128
 
 #define HUD_ALERTS_MAX 4  /* §3: alrs tối đa 4 phần tử */
-#define HUD_PIC_SIZE   48 /* hình chỗ rẽ: cạnh (điểm), 1 bit mỗi điểm */
-#define HUD_PIC_BYTES  (HUD_PIC_SIZE * HUD_PIC_SIZE / 8)
+#define HUD_PIC_SIZE   60 /* hình chỗ rẽ: cạnh (điểm), 4 bit độ đục mỗi điểm */
+#define HUD_PIC_BYTES  (HUD_PIC_SIZE * HUD_PIC_SIZE / 2)
+#define HUD_PIC_PARTS  6  /* chia đều cho vừa frame 512 byte */
 #define HUD_LANES_MAX  12 /* §3: lan tối đa 12 làn      */
 
 /* §4.1 — mã HUD ổn định. Mã lạ PHẢI xử như NONE, không đoán thành hướng khác. */
@@ -146,9 +147,10 @@ typedef struct {
     bool over_present; /* producer có gửi `over` không (app HUD Bridge luôn gửi) */
     int turn;       /* trn  */
     int turn_next;  /* trn2 */
-    /* pic — hình chỗ rẽ do app gửi (theo hàng, bit cao trước), NULL = không có.
+    /* pic — hình chỗ rẽ do app gửi (theo hàng, nửa byte cao trước), NULL = không có.
        Trỏ vào kho hai ô của hud_decode.c: chỉ mất khi đã có thêm hai hình mới. */
     const uint8_t *picture;
+    int picture_id;
     int distance;   /* dst  — mét, -1 = không có */
     int exit;       /* exit — số lối ra vòng xuyến */
 

@@ -23,7 +23,7 @@ bool ui_maneuver_draw(lv_obj_t *canvas, int turn, int exit, lv_color_t fg,
 
 /* Vẽ hình chỗ rẽ do app gửi (hud_state_t.picture), phóng to và làm mượt mép.
  * Trả false nếu không có hình hoặc thiếu bộ nhớ. */
-bool ui_maneuver_draw_picture(lv_obj_t *canvas, const uint8_t *bits, lv_color_t fg,
+bool ui_maneuver_draw_picture(lv_obj_t *canvas, const uint8_t *data, int id, lv_color_t fg,
                               lv_color_t bg);
 
 /* Góc lối ra vòng xuyến theo quy ước LVGL (0° = phải, tăng theo chiều kim đồng

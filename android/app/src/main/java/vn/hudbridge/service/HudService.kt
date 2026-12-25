@@ -39,7 +39,7 @@ class HudService : Service() {
         private const val CLOCK_MS = 30 * 60_000L
         private const val TRIP_MS = 20_000L
         /** Gửi lại hình mũi tên, phòng khi HUD vừa khởi động lại hoặc bản tin trước bị rơi. */
-        private const val PICTURE_MS = 10_000L
+        private const val PICTURE_MS = 60_000L
         /** Không thấy HUD lâu chừng này (thường là đã tắt xe) thì thôi đọc GPS, Waze Mod và bong bóng cho đỡ tốn pin. */
         private const val REST_AFTER_MS = 3 * 60_000L
 
@@ -84,7 +84,7 @@ class HudService : Service() {
             onStatus = { s -> NavBus.bleStatus = s; NavBus.log("BLE: $s") },
             onLine = { line -> if (!config.onLine(line) && !line.contains("\"pong\"")) NavBus.log("HUD gửi: $line") },
         )
-        config = HudConfig(send = { ble.sendConfig(it) }, requestRefresh = ::sayHi)
+        config = HudConfig(send = { ble.sendInOrder(it) }, requestRefresh = ::sayHi)
         NavBus.hudConfig = config
     }
 
@@ -289,7 +289,7 @@ class HudService : Service() {
         if (picture != null && (justConnected || picture != sentPicture || now - lastPicture > PICTURE_MS)) {
             sentPicture = picture
             lastPicture = now
-            ble.sendOther(picture.message())
+            ble.sendInOrder(picture.messages())
         }
         val line = HlpEncoder.state(state, now) // ts là uptime ms (32 bit), không phải giờ hệ thống
         NavBus.lastSentLine = line.trim()

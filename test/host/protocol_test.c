@@ -71,26 +71,40 @@ int main(void)
     const char snapshot[] = "{\"v\":1,\"t\":\"s\",\"spd\":42}\n";
     hlp_rx_feed(&rx, (const uint8_t *)snapshot, strlen(snapshot));
     assert(states == 1);
-    /* Hình chỗ rẽ đi cùng đường với state. */
-    char pic[480];
-    int head = snprintf(pic, sizeof(pic), "{\"v\":1,\"t\":\"pic\",\"id\":7,\"b\":\"");
-    memset(pic + head, 'A', 384);
-    pic[head] = 'g';
-    snprintf(pic + head + 384, sizeof(pic) - head - 384, "\"}\n");
-    hlp_rx_feed(&rx, (const uint8_t *)pic, strlen(pic));
-    assert(states == 2);
+    /* Hình chỗ rẽ: đi cùng đường với state, đủ mảnh mới dùng được. */
+    enum { CHARS = HUD_PIC_BYTES / HUD_PIC_PARTS / 3 * 4 };
+    char pic[HLP_MAX_FRAME], bits[CHARS + 1];
     hud_state_t s;
     const char with[] = "{\"v\":1,\"t\":\"s\",\"nav\":1,\"pic\":7}";
-    pic[strlen(pic) - 1] = 0;
-    assert(!hud_decode_state(pic, strlen(pic), &s));
+    const char other[] = "{\"v\":1,\"t\":\"s\",\"nav\":1,\"pic\":8}";
+    memset(bits, 'A', CHARS);
+    bits[CHARS] = 0;
+#define PIC(id, part) snprintf(pic, sizeof(pic), \
+        "{\"v\":1,\"t\":\"pic\",\"id\":%d,\"i\":%d,\"b\":\"%s\"}", id, part, bits)
+    for (int i = 0; i < HUD_PIC_PARTS; ++i) {
+        assert(hud_decode_state(with, strlen(with), &s) && !s.picture);
+        bits[0] = i ? 'A' : 'g';
+        PIC(7, i);
+        assert(!hud_decode_state(pic, strlen(pic), &s));
+    }
+    hlp_rx_feed(&rx, (const uint8_t *)pic, strlen(pic));
+    hlp_rx_feed(&rx, (const uint8_t *)"\n", 1);
+    assert(states == 2);
     assert(hud_decode_state(with, strlen(with), &s) && s.picture && s.picture[0] == 0x80
            && s.picture[HUD_PIC_BYTES - 1] == 0);
-    const char other[] = "{\"v\":1,\"t\":\"s\",\"nav\":1,\"pic\":8}";
-    assert(hud_decode_state(other, strlen(other), &s) && !s.picture);
-    pic[head + 9] = '*'; /* hỏng: bỏ cả hình */
-    pic[strlen("{\"v\":1,\"t\":\"pic\",\"id\":")] = '8';
+    const uint8_t *shown = s.picture;
+    bits[0] = '/';
+    for (int i = 0; i < HUD_PIC_PARTS; ++i) { /* mảnh 3 hỏng: chưa có hình 8, hình 7 còn nguyên */
+        bits[9] = i == 3 ? '*' : 'A';
+        PIC(8, i);
+        assert(!hud_decode_state(pic, strlen(pic), &s));
+    }
+    assert(hud_decode_state(other, strlen(other), &s) && !s.picture && shown[0] == 0x80);
+    bits[9] = 'A';
+    PIC(8, 3);
     assert(!hud_decode_state(pic, strlen(pic), &s));
-    assert(hud_decode_state(other, strlen(other), &s) && !s.picture);
+    assert(hud_decode_state(other, strlen(other), &s) && s.picture && s.picture != shown
+           && s.picture[0] == 0xfc);
     puts("Protocol: negotiation, fragmented ping, receiver reset passed");
     return 0;
 }

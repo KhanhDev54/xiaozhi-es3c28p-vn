@@ -4,16 +4,19 @@ import java.util.Base64
 
 /**
  * Hình mũi tên lấy từ thông báo của app bản đồ, gửi nguyên sang HUD bằng bản tin `pic`: [SIZE]×[SIZE] điểm,
- * mỗi điểm 1 bit, theo hàng, bit cao trước. Vừa một frame HLP/1.
+ * mỗi điểm 4 bit độ đục để mép mượt, theo hàng, nửa byte cao trước; chia [PARTS] mảnh cho vừa frame HLP/1.
  */
-data class TurnPicture(val bits: String) {
+data class TurnPicture(val data: String) {
     /** Bản tin state nhắc lại số này để HUD biết hình nào đang đúng. */
-    val id: Int get() = (bits.hashCode() and 0x7fffffff).coerceAtLeast(1)
+    val id: Int get() = (data.hashCode() and 0x7fffffff).coerceAtLeast(1)
 
-    fun message(): String = "{\"v\":1,\"t\":\"pic\",\"id\":$id,\"b\":\"$bits\"}\n"
+    fun messages(): List<String> = data.chunked(data.length / PARTS).mapIndexed { i, part ->
+        "{\"v\":1,\"t\":\"pic\",\"id\":$id,\"i\":$i,\"b\":\"$part\"}\n"
+    }
 
     companion object {
-        const val SIZE = 48
+        const val SIZE = 60
+        const val PARTS = 6
         private const val MARGIN = 1
 
         /**
@@ -33,20 +36,19 @@ data class TurnPicture(val bits: String) {
             val left = (x0 + x1 + 1 - side) / 2.0
             val top = (y0 + y1 + 1 - side) / 2.0
             val step = side.toDouble() / inner
-            val bytes = ByteArray(SIZE * SIZE / 8)
+            val bytes = ByteArray(SIZE * SIZE / 2)
             var on = 0
-            for (y in 0 until inner) for (x in 0 until inner) {
+            for (y in 0 until SIZE) for (x in 0 until SIZE) {
                 var sum = 0
                 for (sy in 0 until SAMPLES) for (sx in 0 until SAMPLES) {
-                    val px = Math.floor(left + (x + (sx + 0.5) / SAMPLES) * step).toInt()
-                    val py = Math.floor(top + (y + (sy + 0.5) / SAMPLES) * step).toInt()
+                    val px = Math.floor(left + (x - MARGIN + (sx + 0.5) / SAMPLES) * step).toInt()
+                    val py = Math.floor(top + (y - MARGIN + (sy + 0.5) / SAMPLES) * step).toInt()
                     if (px in 0 until w && py in 0 until h) sum += alpha[py * w + px]
                 }
-                if (sum >= 128 * SAMPLES * SAMPLES) {
-                    val i = (y + MARGIN) * SIZE + x + MARGIN
-                    bytes[i / 8] = (bytes[i / 8].toInt() or (0x80 shr (i % 8))).toByte()
-                    on++
-                }
+                val level = Math.round(sum * 15.0 / (255 * SAMPLES * SAMPLES)).toInt()
+                if (level >= 8) on++
+                val i = y * SIZE + x
+                bytes[i / 2] = (bytes[i / 2].toInt() or (level shl if (i % 2 == 0) 4 else 0)).toByte()
             }
             if (on * 100 < inner * inner * 5 || on * 100 > inner * inner * 65) return null
             return TurnPicture(Base64.getEncoder().encodeToString(bytes))

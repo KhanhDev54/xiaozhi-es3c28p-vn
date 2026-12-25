@@ -38,7 +38,7 @@ Mọi message có `"v":1` và `"t":"<loại>"`. Message có `v` khác 1 hoặc J
 | `dev` | HUD → phone | Giới thiệu thiết bị: `name`, `fw`, `proto`, `want.rate`, `want.fields`, `can`, `transport` |
 | `ping` / `pong` | phone ↔ HUD | Giữ kết nối |
 | `s` | phone → HUD | State dẫn đường (bảng dưới) |
-| `pic` | phone → HUD | Hình chỗ rẽ 48×48, 1 bit mỗi điểm, theo hàng, bit cao trước: `id` (số > 0), `b` (base64, đúng 384 ký tự). HUD giữ 2 hình gần nhất |
+| `pic` | phone → HUD | Hình chỗ rẽ 60×60, 4 bit độ đục mỗi điểm, theo hàng, nửa byte cao trước; chia 6 mảnh 300 byte: `id` (số > 0), `i` (mảnh 0–5), `b` (base64, đúng 400 ký tự). HUD giữ 2 hình gần nhất |
 | khác | | Cấu hình thiết bị — `hlp/hlp_device_config.c`, `app/hud_config.c` |
 
 ## State `s`

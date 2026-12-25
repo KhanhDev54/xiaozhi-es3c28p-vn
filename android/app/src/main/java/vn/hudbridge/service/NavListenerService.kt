@@ -128,7 +128,7 @@ class NavListenerService : NotificationListenerService() {
                 appendLine("text    = $text")
                 appendLine("subText = $sub")
                 appendLine("icon    = ${icon?.let { "${it.width}x${it.height}" } ?: "không có"}")
-                appendLine("hình    = ${info.picture?.bits ?: "không gửi"}")
+                appendLine("hình    = ${info.picture?.data ?: "không gửi"}")
                 appendLine("extras  = ${ex.keySet().sorted().joinToString()}")
                 append("=> ${describe(info)} (hướng theo $turnSource, dẫn đường=$navigating)")
             }

@@ -654,8 +654,9 @@ void ui_create(void)
     lv_obj_set_style_bg_color(ui.exit_badge, p->speed, 0);
     lv_obj_set_style_bg_opa(ui.exit_badge, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(ui.exit_badge, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_pad_hor(ui.exit_badge, 5, 0);
-    lv_obj_set_style_pad_ver(ui.exit_badge, 1, 0);
+    lv_obj_set_size(ui.exit_badge, 24, 24);
+    lv_obj_set_style_text_align(ui.exit_badge, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_pad_top(ui.exit_badge, (24 - font_vn_16.line_height) / 2, 0);
     lv_obj_set_pos(ui.exit_badge, COL_L_X + 58, 6);
     lv_obj_add_flag(ui.exit_badge, LV_OBJ_FLAG_HIDDEN);
 
@@ -1682,7 +1683,8 @@ void ui_update(const hud_state_t *s)
 
     /* App gửi kèm hình chỗ rẽ thì dùng hình đó. Không thì vẽ vector theo mã rẽ
        (vòng xuyến có số lối ra ở tâm); ngã nào không vẽ được thì dùng glyph. */
-    bool pictured = ui_maneuver_draw_picture(ui.turn_canvas, s->picture, p->speed, p->bg);
+    bool pictured = ui_maneuver_draw_picture(ui.turn_canvas, s->picture, s->picture_id,
+                                             p->speed, p->bg);
     bool drawn = pictured || ui_maneuver_draw(ui.turn_canvas, s->turn, s->exit, p->speed, p->muted, p->bg);
     lv_label_set_text(ui.turn, drawn ? "" : ui_turn_icon(s->turn));
 
