@@ -42,6 +42,8 @@ class HudService : Service() {
         private const val PICTURE_MS = 60_000L
         /** Không thấy HUD lâu chừng này (thường là đã tắt xe) thì thôi đọc GPS, Waze Mod và bong bóng cho đỡ tốn pin. */
         private const val REST_AFTER_MS = 3 * 60_000L
+        /** HUD tắt lâu hơn chừng này rồi mới có lại thì tính là chuyến đi mới. */
+        private const val NEW_TRIP_AFTER_MS = 30 * 60_000L
 
         @Volatile var running = false
             private set
@@ -50,12 +52,19 @@ class HudService : Service() {
         @Volatile var resting = false
             private set
 
+        /** Người dùng bấm Dừng giữa lúc đang dẫn đường: không tự bật lại cho tới khi lượt dẫn đường này kết thúc. */
+        @Volatile var stoppedByUser = false
+
         fun start(ctx: Context, demo: Boolean) {
+            stoppedByUser = false
             val i = Intent(ctx, HudService::class.java).putExtra(EXTRA_DEMO, demo)
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
         }
 
-        fun stop(ctx: Context) = ctx.stopService(Intent(ctx, HudService::class.java))
+        fun stop(ctx: Context) {
+            stoppedByUser = NavListenerService.navigating
+            ctx.stopService(Intent(ctx, HudService::class.java))
+        }
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -166,6 +175,7 @@ class HudService : Service() {
     // ---------- Nguồn số liệu ----------
 
     private var lastReady = 0L
+    private var restingSince = 0L
 
     private fun startSources() {
         startGps()
@@ -187,6 +197,7 @@ class HudService : Service() {
     private fun wake() {
         if (!resting) return
         resting = false
+        if (SystemClock.elapsedRealtime() - restingSince > NEW_TRIP_AFTER_MS) trip.startNew()
         startSources()
         NavBus.log("Chạy lại GPS và các nguồn số liệu")
     }
@@ -197,6 +208,7 @@ class HudService : Service() {
             wake()
         } else if (!resting && now - lastReady > REST_AFTER_MS) {
             resting = true
+            restingSince = now
             stopSources()
             NavBus.log("Không thấy HUD ${REST_AFTER_MS / 60_000} phút: tạm nghỉ, nối lại HUD thì chạy tiếp")
         }

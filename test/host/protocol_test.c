@@ -71,12 +71,13 @@ int main(void)
     const char snapshot[] = "{\"v\":1,\"t\":\"s\",\"spd\":42}\n";
     hlp_rx_feed(&rx, (const uint8_t *)snapshot, strlen(snapshot));
     assert(states == 1);
-    /* Hình chỗ rẽ: đi cùng đường với state, đủ mảnh mới dùng được. */
+    /* Hình chỗ rẽ: đi cùng đường với state, đủ mảnh mới dùng được.
+       Số hiệu là mã băm 31 bit, hai số lớn sát nhau vẫn phải là hai hình. */
     enum { CHARS = HUD_PIC_BYTES / HUD_PIC_PARTS / 3 * 4 };
     char pic[HLP_MAX_FRAME], bits[CHARS + 1];
     hud_state_t s;
-    const char with[] = "{\"v\":1,\"t\":\"s\",\"nav\":1,\"pic\":7}";
-    const char other[] = "{\"v\":1,\"t\":\"s\",\"nav\":1,\"pic\":8}";
+    const char with[] = "{\"v\":1,\"t\":\"s\",\"nav\":1,\"pic\":2000000007}";
+    const char other[] = "{\"v\":1,\"t\":\"s\",\"nav\":1,\"pic\":2000000008}";
     memset(bits, 'A', CHARS);
     bits[CHARS] = 0;
 #define PIC(id, part) snprintf(pic, sizeof(pic), \
@@ -84,7 +85,7 @@ int main(void)
     for (int i = 0; i < HUD_PIC_PARTS; ++i) {
         assert(hud_decode_state(with, strlen(with), &s) && !s.picture);
         bits[0] = i ? 'A' : 'g';
-        PIC(7, i);
+        PIC(2000000007, i);
         assert(!hud_decode_state(pic, strlen(pic), &s));
     }
     hlp_rx_feed(&rx, (const uint8_t *)pic, strlen(pic));
@@ -96,15 +97,21 @@ int main(void)
     bits[0] = '/';
     for (int i = 0; i < HUD_PIC_PARTS; ++i) { /* mảnh 3 hỏng: chưa có hình 8, hình 7 còn nguyên */
         bits[9] = i == 3 ? '*' : 'A';
-        PIC(8, i);
+        PIC(2000000008, i);
         assert(!hud_decode_state(pic, strlen(pic), &s));
     }
     assert(hud_decode_state(other, strlen(other), &s) && !s.picture && shown[0] == 0x80);
     bits[9] = 'A';
-    PIC(8, 3);
+    PIC(2000000008, 3);
     assert(!hud_decode_state(pic, strlen(pic), &s));
     assert(hud_decode_state(other, strlen(other), &s) && s.picture && s.picture != shown
            && s.picture[0] == 0xfc);
+    /* Số vô lý trong bản tin hỏng không được thành số tràn. */
+    const char wild[] = "{\"v\":1,\"t\":\"s\",\"spd\":1e300,\"dst\":-1e300,\"rkm\":1e300,"
+                        "\"lan\":[[1e300,-5]],\"alrs\":[{\"k\":2,\"d\":99999999999}],\"ts\":4294967297}";
+    assert(hud_decode_state(wild, strlen(wild), &s) && s.speed == 100000000
+           && s.distance == -100000000 && s.remain_m == 100000000
+           && s.alerts[0].distance == 100000000 && s.ts == 1);
     puts("Protocol: negotiation, fragmented ping, receiver reset passed");
     return 0;
 }

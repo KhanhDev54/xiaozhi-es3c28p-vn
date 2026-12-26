@@ -258,7 +258,8 @@ object NavTextParser {
         var minutes: Int? = null
         var meters: Int? = null
         for (raw in subText.split('·', '•', '|')) {
-            val part = raw.trim()
+            // Một phần có thể gồm nhiều số, vd "15 phút (7,8 km)": đọc xong số nào thì bỏ số đó ra.
+            var part = raw.trim()
             if (part.isEmpty()) continue
             val clock = CLOCK.find(part)
             if (eta == null && clock != null) {
@@ -269,12 +270,12 @@ object NavTextParser {
                     "sa", "am" -> if (h == 12) h = 0
                 }
                 eta = String.format(Locale.ROOT, "%02d:%s", h, mm)
-                continue
+                part = part.removeRange(clock.range)
             }
             val dist = if (meters == null) DISTANCE.find(part) else null
             if (dist != null) {
                 meters = toMeters(dist.groupValues[1], dist.groupValues[2])
-                continue
+                part = part.removeRange(dist.range)
             }
             if (minutes == null) {
                 val d = DAYS.find(part)?.groupValues?.get(1)?.toIntOrNull() ?: 0

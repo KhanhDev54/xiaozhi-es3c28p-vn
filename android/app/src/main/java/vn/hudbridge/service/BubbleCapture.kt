@@ -5,6 +5,7 @@ import android.annotation.TargetApi
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import android.view.Display
 import vn.hudbridge.core.NavInfo
 import vn.hudbridge.core.Pixels
@@ -20,6 +21,8 @@ class BubbleCapture(private val service: AccessibilityService) {
     companion object {
         /** Số lần chụp liên tiếp không thấy bong bóng thì bỏ số cũ. */
         private const val LOST_AFTER = 4
+        /** Android không trả lời lần chụp trong chừng này thì coi như mất, chụp lại. */
+        private const val CAPTURE_TIMEOUT_MS = 10_000L
 
         @Volatile var status = "chưa chạy"
             private set
@@ -30,6 +33,7 @@ class BubbleCapture(private val service: AccessibilityService) {
     private var buffer = IntArray(0)
     private var lastSummary = ""
     @Volatile private var busy = false
+    private var captureAt = 0L
     @Volatile private var missed = 0
     @Volatile private var active = false
 
@@ -44,8 +48,10 @@ class BubbleCapture(private val service: AccessibilityService) {
             status = "màn hình đang tắt, không đọc được"
             return lost()
         }
-        if (busy) return
+        val now = SystemClock.elapsedRealtime()
+        if (busy && now - captureAt < CAPTURE_TIMEOUT_MS) return
         busy = true
+        captureAt = now
         active = true
         try {
             capture()
@@ -70,7 +76,8 @@ class BubbleCapture(private val service: AccessibilityService) {
 
     @TargetApi(Build.VERSION_CODES.R)
     private fun capture() = service.takeScreenshot(
-        Display.DEFAULT_DISPLAY, worker,
+        // Ảnh có thể tới sau khi dịch vụ đã tắt và worker đã đóng: bỏ ảnh đó.
+        Display.DEFAULT_DISPLAY, { if (!worker.isShutdown) worker.execute(it) },
         object : AccessibilityService.TakeScreenshotCallback {
             override fun onSuccess(shot: AccessibilityService.ScreenshotResult) {
                 try {

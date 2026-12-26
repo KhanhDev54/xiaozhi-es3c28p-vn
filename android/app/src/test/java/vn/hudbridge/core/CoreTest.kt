@@ -165,4 +165,30 @@ class IconClassifierTest {
         val pts = (16 until 62).map { 44 to it } + (16 until 62).map { 16 to it } + (16 until 44).map { it to 14 }
         assertEquals(Turn.U_TURN, IconClassifier.classify(draw(64, 64, pts), 64, 64))
     }
+
+    @Test fun tripPartWithSeveralNumbers() {
+        val t = NavTextParser.parseTrip("15 phút (7,8 km) · Đến lúc 2:30 p.m.")
+        assertEquals(NavTextParser.Trip("14:30", 15, 7800), t)
+        assertEquals(NavTextParser.Trip("14:30", null, null), NavTextParser.parseTrip("2:30 p.m."))
+    }
+
+    @Test fun linesSurviveSplitInsideVietnameseLetters() {
+        val text = "{\"label\":\"Xe máy (mũi tên to)\"}"
+        val bytes = ("\r\n$text\n\n$text\n").toByteArray()
+        for (size in 1..bytes.size) {
+            val a = LineAssembler()
+            val lines = bytes.toList().chunked(size).flatMap { a.feed(it.toByteArray()) }
+            assertEquals("mảnh $size byte", listOf(text, text), lines)
+        }
+    }
+
+    @Test fun newTripKeepsDayTotal() {
+        val day = java.time.LocalDate.of(2026, 12, 26)
+        val log = TripLog()
+        log.add(day, 10f, 600.0)
+        log.startNew()
+        log.add(day, 10f, 60.0)
+        val m = log.message(day)
+        assertTrue(m, m.contains("\"today\":[6.6,11]") && m.contains("\"cur\":[0.6,1]"))
+    }
 }

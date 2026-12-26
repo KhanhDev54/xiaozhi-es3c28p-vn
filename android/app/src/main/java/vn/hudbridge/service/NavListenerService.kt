@@ -29,6 +29,16 @@ import vn.hudbridge.core.TurnPicture
  */
 class NavListenerService : NotificationListenerService() {
 
+    companion object {
+        /**
+         * Gói → khoá của thông báo đang chỉ đường; một app có thể có thêm thông báo khác (chia sẻ vị trí, đang
+         * chạy…). Chỉ dùng trên luồng chính.
+         */
+        private val navKeys = HashMap<String, String>()
+
+        val navigating get() = navKeys.isNotEmpty()
+    }
+
     override fun onListenerConnected() {
         NavBus.log("Đã được cấp quyền đọc thông báo")
         navKeys.clear()
@@ -43,20 +53,21 @@ class NavListenerService : NotificationListenerService() {
         runCatching { requestRebind(android.content.ComponentName(this, NavListenerService::class.java)) }
     }
 
-    /** Gói → khoá của thông báo đang chỉ đường; một app có thể có thêm thông báo khác (chia sẻ vị trí, đang chạy…). */
-    private val navKeys = HashMap<String, String>()
-
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (accepts(sbn)) handle(sbn)
+        // Thông báo đang chỉ đường đổi thành thông báo thường (vd "Đã đến nơi"): lượt dẫn đường đã xong.
+        if (accepts(sbn)) handle(sbn) else endIfNavigating(sbn)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        if (!accepts(sbn)) return
-        if (navKeys[sbn.packageName] == sbn.key) {
-            navKeys.remove(sbn.packageName)
-            NavBus.end(sbn.packageName)
-            NavBus.log("${NavSources.label(sbn.packageName)} kết thúc dẫn đường")
-        }
+        endIfNavigating(sbn)
+    }
+
+    private fun endIfNavigating(sbn: StatusBarNotification) {
+        if (navKeys[sbn.packageName] != sbn.key) return
+        navKeys.remove(sbn.packageName)
+        HudService.stoppedByUser = false
+        NavBus.end(sbn.packageName)
+        NavBus.log("${NavSources.label(sbn.packageName)} kết thúc dẫn đường")
     }
 
     private fun isNavLike(sbn: StatusBarNotification): Boolean {
@@ -142,7 +153,7 @@ class NavListenerService : NotificationListenerService() {
      * từ đây; khi đó ghi nhật ký và người dùng bấm Bắt đầu trong app.
      */
     private fun maybeAutoStart() {
-        if (HudService.running || !Prefs.autoStart(this)) return
+        if (HudService.running || HudService.stoppedByUser || !Prefs.autoStart(this)) return
         val needed = buildList {
             add(android.Manifest.permission.ACCESS_FINE_LOCATION)
             if (android.os.Build.VERSION.SDK_INT >= 31) {
