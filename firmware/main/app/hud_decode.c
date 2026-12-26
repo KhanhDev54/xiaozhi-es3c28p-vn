@@ -33,10 +33,25 @@ int hud_remaining_metres(const hud_state_t *state)
     return state->remain_m;
 }
 
+/* Số quá lớn trong bản tin hỏng phải bị chặn ở đây: đổi thẳng double → int là
+   hành vi không xác định, và INT_MAX làm tràn các phép cộng phía sau. */
+#define NUMBER_MAX 100000000
+static int to_int(double value)
+{
+    return value > NUMBER_MAX ? NUMBER_MAX : value < -NUMBER_MAX ? -NUMBER_MAX : (int)value;
+}
+
 static int get_int(const cJSON *root, const char *key, int fallback)
 {
     const cJSON *item = cJSON_GetObjectItemCaseSensitive(root, key);
-    return cJSON_IsNumber(item) ? (int)item->valuedouble : fallback;
+    return cJSON_IsNumber(item) ? to_int(item->valuedouble) : fallback;
+}
+
+/* Số hiệu hình dùng đủ 31 bit nên không được chặn như số đo. */
+static int get_id(const cJSON *root, const char *key)
+{
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(root, key);
+    return cJSON_IsNumber(item) ? item->valueint : 0;
 }
 
 static bool get_bool(const cJSON *root, const char *key)
@@ -102,7 +117,7 @@ static const uint8_t *find_picture(int id)
 /* {"t":"pic","id":N,"i":<mảnh>,"b":"<base64>"} — ghép đủ mảnh thì chờ state nhắc tới. */
 static void store_picture(const cJSON *root)
 {
-    int id = get_int(root, "id", 0), part = get_int(root, "i", -1);
+    int id = get_id(root, "id"), part = get_int(root, "i", -1);
     const cJSON *b = cJSON_GetObjectItemCaseSensitive(root, "b");
     if (id <= 0 || part < 0 || part >= HUD_PIC_PARTS || !cJSON_IsString(b)
         || strlen(b->valuestring) != PIC_PART_BYTES / 3 * 4)
@@ -145,8 +160,8 @@ static void decode_lanes(const cJSON *root, hud_state_t *state)
         const cJSON *selected = cJSON_GetArrayItem(entry, 1);
         if (!cJSON_IsNumber(directions) || !cJSON_IsNumber(selected)) continue;
 
-        state->lanes[state->lane_count].directions = (uint8_t)directions->valuedouble;
-        state->lanes[state->lane_count].selected = (uint8_t)selected->valuedouble;
+        state->lanes[state->lane_count].directions = (uint8_t)to_int(directions->valuedouble);
+        state->lanes[state->lane_count].selected = (uint8_t)to_int(selected->valuedouble);
         state->lane_count++;
     }
 }
@@ -171,7 +186,7 @@ static void decode_alerts(const cJSON *root, hud_state_t *state)
 
         const cJSON *value = cJSON_GetObjectItemCaseSensitive(entry, "v");
         slot->has_value = cJSON_IsNumber(value);
-        slot->value = slot->has_value ? (int)value->valuedouble : 0;
+        slot->value = slot->has_value ? to_int(value->valuedouble) : 0;
         slot->traffic_severity = slot->kind == HUD_ALERT_TRAFFIC_JAM
             ? get_int(entry, "s", 0) : 0;
         if (slot->traffic_severity < 1 || slot->traffic_severity > 5)
@@ -216,7 +231,7 @@ bool hud_decode_state(const char *line, size_t length, hud_state_t *state)
     state->turn_next = get_int(root, "trn2", 0);
     state->distance = get_int(root, "dst", -1);
     state->exit = get_int(root, "exit", 0);
-    state->picture_id = get_int(root, "pic", 0);
+    state->picture_id = get_id(root, "pic");
     state->picture = find_picture(state->picture_id);
 
     get_string(root, "st", state->street, sizeof(state->street));
@@ -229,11 +244,11 @@ bool hud_decode_state(const char *line, size_t length, hud_state_t *state)
        với producer cũ không thương lượng `rm`. */
     const cJSON *remain_m = cJSON_GetObjectItemCaseSensitive(root, "rm");
     if (cJSON_IsNumber(remain_m)) {
-        state->remain_m = (int)remain_m->valuedouble;
+        state->remain_m = to_int(remain_m->valuedouble);
     } else {
         const cJSON *remain_km = cJSON_GetObjectItemCaseSensitive(root, "rkm");
         if (cJSON_IsNumber(remain_km))
-            state->remain_m = (int)(remain_km->valuedouble * 1000.0 + 0.5);
+            state->remain_m = to_int(remain_km->valuedouble * 1000.0 + 0.5);
     }
 
     state->avg_zone = get_bool(root, "avg");
@@ -245,7 +260,7 @@ bool hud_decode_state(const char *line, size_t length, hud_state_t *state)
     state->alert_distance = get_int(root, "alrD", -1);
     const cJSON *alert_value = cJSON_GetObjectItemCaseSensitive(root, "alrV");
     state->alert_has_value = cJSON_IsNumber(alert_value);
-    state->alert_value = state->alert_has_value ? (int)alert_value->valuedouble : 0;
+    state->alert_value = state->alert_has_value ? to_int(alert_value->valuedouble) : 0;
     state->alert_traffic_severity = state->alert == HUD_ALERT_TRAFFIC_JAM
         ? get_int(root, "alrS", 0) : 0;
     if (state->alert_traffic_severity < 1 || state->alert_traffic_severity > 5)
@@ -257,8 +272,8 @@ bool hud_decode_state(const char *line, size_t length, hud_state_t *state)
     /* `ts` là uptime ms, có thể vượt INT_MAX sau ~25 ngày producer chạy liên
        tục, nên đọc qua double rồi mới thu về uint32. */
     const cJSON *ts = cJSON_GetObjectItemCaseSensitive(root, "ts");
-    if (cJSON_IsNumber(ts) && ts->valuedouble > 0)
-        state->ts = (uint32_t)ts->valuedouble;
+    if (cJSON_IsNumber(ts) && ts->valuedouble > 0 && ts->valuedouble < 1e15)
+        state->ts = (uint32_t)(uint64_t)ts->valuedouble;
 
     decode_lanes(root, state);
     decode_alerts(root, state);

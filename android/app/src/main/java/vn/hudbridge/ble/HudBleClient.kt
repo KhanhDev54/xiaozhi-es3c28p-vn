@@ -19,6 +19,7 @@ import android.os.Looper
 import android.os.ParcelUuid
 import java.util.ArrayDeque
 import java.util.UUID
+import vn.hudbridge.core.LineAssembler
 
 /**
  * Kết nối tới HUD chạy firmware wazehud-esp32 qua BLE và gửi các dòng HLP/1.
@@ -226,7 +227,7 @@ class HudBleClient(
         ready = false
         searchingSince = now()
         needResync = false
-        rxBuffer.setLength(0)
+        incoming.reset()
         writeChar = null
         tripChar = null
         target = null
@@ -319,18 +320,8 @@ class HudBleClient(
 
     private fun post(block: () -> Unit) { main.post(block) }
 
-    private val rxBuffer = StringBuilder()
-    private fun received(bytes: ByteArray) = post {
-        rxBuffer.append(String(bytes, Charsets.UTF_8))
-        while (true) {
-            val i = rxBuffer.indexOf("\n")
-            if (i < 0) break
-            val line = rxBuffer.substring(0, i).trim()
-            rxBuffer.delete(0, i + 1)
-            if (line.isNotEmpty()) onLine(line)
-        }
-        if (rxBuffer.length > 2048) rxBuffer.setLength(0)
-    }
+    private val incoming = LineAssembler()
+    private fun received(bytes: ByteArray) = post { incoming.feed(bytes).forEach(onLine) }
 
     private fun enableNotify(g: BluetoothGatt, c: BluetoothGattCharacteristic): Boolean {
         g.setCharacteristicNotification(c, true)

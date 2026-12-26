@@ -9,7 +9,7 @@ class TripLog(saved: String = "") {
     private class Span(var meters: Double = 0.0, var seconds: Double = 0.0)
 
     private val days = sortedMapOf<LocalDate, Span>()
-    private val current = Span()
+    private var current = Span()
 
     init {
         for (line in saved.lines()) {
@@ -26,6 +26,11 @@ class TripLog(saved: String = "") {
             s.meters += speedMps * seconds
             s.seconds += seconds
         }
+    }
+
+    /** Bắt đầu chuyến mới: số "chuyến này" về 0, số theo ngày và tháng giữ nguyên. */
+    fun startNew() {
+        current = Span()
     }
 
     /** Dạng lưu; chỉ giữ tháng này và tháng trước. */
